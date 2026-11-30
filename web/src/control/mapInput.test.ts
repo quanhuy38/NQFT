@@ -27,9 +27,25 @@ describe('mapDrive', () => {
     expect(mapDrive(standard, 'fast', up, newCar).speedPwm).toBe(255);
   });
 
-  it('đẩy nhẹ cũng chạy hết mức; hướng chéo giữ đúng tỉ lệ', () => {
+  it('chế độ thường (ngoài TEST): không có mức tốc độ, gói 4 byte, x / y = ±100 cả với xe cũ', () => {
+    const up = { ...idle, joystick: { x: 0, y: 1 } };
+    expect(mapDrive(standard, 'slow', up, newCar, false)).toEqual({ y: 100, x: 0, flags: 0 });
+    expect(mapDrive(standard, 'medium', up, undefined, false)).toEqual({ y: 100, x: 0, flags: 0 });
+    expect(mapDrive({ ...standard, maxLimit: 120 }, 'fast', up, newCar, false)).not.toHaveProperty('speedPwm');
+  });
+
+  it('đẩy nhẹ cũng chạy hết mức; x, y chỉ là 0 hoặc ±100', () => {
     expect(mapDrive(standard, 'medium', { ...idle, joystick: { x: 0, y: 0.25 } }, newCar).y).toBe(100);
-    expect(mapDrive(standard, 'medium', { ...idle, joystick: { x: 0.2, y: 0.4 } }, newCar)).toMatchObject({ x: 50, y: 100 });
+  });
+
+  it('Standard: 4 hướng, đẩy chéo không gửi cả x lẫn y', () => {
+    expect(mapDrive(standard, 'medium', { ...idle, joystick: { x: 0.35, y: 0.4 } }, newCar)).toMatchObject({ x: 0, y: 100 });
+    expect(mapDrive(standard, 'medium', { ...idle, joystick: { x: -0.4, y: 0.35 } }, newCar)).toMatchObject({ x: -100, y: 0 });
+  });
+
+  it('Omni / Mecanum: 8 hướng, có hướng chéo', () => {
+    expect(mapDrive(omni, 'medium', { ...idle, joystick: { x: 0.2, y: 0.4 } }, newCar)).toMatchObject({ x: 100, y: 100 });
+    expect(mapDrive(omni, 'medium', { ...idle, joystick: { x: 0.1, y: 0.4 } }, newCar)).toMatchObject({ x: 0, y: 100 });
   });
 
   it('xe chưa có chân PWM: bỏ mức tốc độ, luôn 255', () => {

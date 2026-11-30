@@ -1,5 +1,5 @@
 // Đồng bộ với firmware/WUD_Tournaments/src/WUD_Protocol.h và docs/protocol.md
-export const PROTOCOL_VERSION = 6;
+export const PROTOCOL_VERSION = 7;
 
 export const SERVICE_UUID = '6e3a0001-8f5c-4b7a-9d2e-3c1f0a7b5e10';
 export const CONTROL_CHAR_UUID = '6e3a0002-8f5c-4b7a-9d2e-3c1f0a7b5e10';
@@ -15,6 +15,8 @@ export const CONTROL_PACKET_LEN = 4;
 /** v6: thêm byte 4 = PWM của mức tốc độ (Chậm 140 / Vừa 200 / Nhanh 255). */
 export const CONTROL_SPEED_PACKET_LEN = 5;
 export const TELEMETRY_PACKET_LEN = 4;
+/** v7: + 4 byte |PWM| FL, FR, BL, BR + 1 byte chiều (bit 0..3 = bánh đó quay lùi). */
+export const TELEMETRY_PWM_PACKET_LEN = 9;
 export const CONFIG_PACKET_LEN = 12;
 /** CONFIG v1 (firmware 0.1.x): 8 byte, không có ma trận. */
 export const CONFIG_V1_LEN = 8;
@@ -52,4 +54,6 @@ export const TelemetryStatus = {
   NoPwmPin: 1 << 1,
   /** Xe hiểu byte speedPwm của gói CONTROL (firmware từ 0.3.0). */
   SpeedPwm: 1 << 2,
+  /** v7: byte 4..8 có PWM thật của 4 bánh do code trên xe báo (Car.reportPwm). */
+  PwmReport: 1 << 3,
 } as const;

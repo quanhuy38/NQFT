@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Bluetooth, RefreshCw, X } from 'lucide-react';
 import { nearbyDeviceName, type NearbyDevice } from '../hooks/BluetoothContext';
+import type { LinkKind } from '../transport/LinkTransport';
 import { Pressable, Text, View, type Style } from '../ui/rn';
 
 function Spinner({ color }: { color: string }) {
@@ -9,6 +10,7 @@ function Spinner({ color }: { color: string }) {
 
 export function BluetoothPicker({
   visible,
+  linkKind = 'ble',
   devices,
   isScanning,
   isConnecting,
@@ -20,6 +22,8 @@ export function BluetoothPicker({
   onDisconnect,
 }: {
   visible: boolean;
+  /** BLE hoặc Bluetooth Classic (đổi trong Cài đặt → Kiểu kết nối). */
+  linkKind?: LinkKind;
   devices: NearbyDevice[];
   isScanning: boolean;
   isConnecting: boolean;
@@ -50,6 +54,7 @@ export function BluetoothPicker({
     }
   };
   const scanDisabled = isScanning || isConnecting || Boolean(connectedDevice);
+  const classic = linkKind === 'classic';
 
   return (
     <View style={s.overlay} role="dialog" aria-modal="true">
@@ -57,7 +62,7 @@ export function BluetoothPicker({
         <View style={s.header}>
           <View style={s.titleRow}>
             <Bluetooth color="#f47518" size={20} />
-            <Text style={s.title}>BLE DEVICES</Text>
+            <Text style={s.title}>{classic ? 'BLUETOOTH CLASSIC' : 'BLE DEVICES'}</Text>
           </View>
           <Pressable label="Close Bluetooth devices" onPress={onClose} style={s.closeButton}>
             <X color="#06324d" size={20} />
@@ -65,6 +70,12 @@ export function BluetoothPicker({
         </View>
 
         {error ? <Text style={s.error} aria-live="polite">{error}</Text> : null}
+        {classic && !connectedDevice ? (
+          <Text style={s.hint}>
+            HC-05 / JDY-33: ghép đôi (pair) module trong cài đặt Bluetooth của máy trước (mã PIN thường là 1234 hoặc 0000), rồi bấm
+            Scan và chọn module trong danh sách của trình duyệt. Đổi lại BLE trong Cài đặt → Kiểu kết nối.
+          </Text>
+        ) : null}
 
         {connectedDevice ? (
           <View style={s.connectedPanel}>
@@ -82,7 +93,9 @@ export function BluetoothPicker({
                   ? 'Searching nearby devices…'
                   : devices.length
                     ? `${devices.length} device${devices.length === 1 ? '' : 's'} found`
-                    : 'No nearby BLE devices found'}
+                    : classic
+                      ? 'No Bluetooth Classic device selected'
+                      : 'No nearby BLE devices found'}
               </Text>
             </View>
             <View style={s.deviceList}>
@@ -120,6 +133,7 @@ export function BluetoothPicker({
 }
 
 const s: Record<string, Style> = {
+  hint: { color: '#475569', fontSize: 12, lineHeight: '17px', marginBottom: 8 },
   overlay: {
     alignItems: 'center',
     backgroundColor: 'rgba(2, 20, 32, 0.62)',

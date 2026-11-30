@@ -11,6 +11,8 @@ interface MotorSubPageProps {
   onUpdate: (p: DriveProfile) => void;
   /** Gạt công tắc Đảo chiều: đang kết nối thì áp dụng xuống xe ngay. */
   onInvertChange: (wheel: WheelId, inverted: boolean) => void;
+  /** Công tắc Đảo chiều chỉ có trong chế độ TEST. */
+  showInvert?: boolean;
   /** Bắt đầu giữ nút KIỂM TRA của 1 bánh. */
   onTestStart: (wheel: WheelId) => void;
   /** Thả nút KIỂM TRA. */
@@ -23,6 +25,7 @@ export function MotorSubPage({
   onInvertChange,
   onTestStart,
   onTestEnd,
+  showInvert = true,
 }: MotorSubPageProps) {
   const [accel, setAccel] = useState(profile.softAccelMs);
 
@@ -30,10 +33,12 @@ export function MotorSubPage({
     <View style={s.container}>
       {/* Kiểm tra từng động cơ & Đảo chiều */}
       <View style={s.sectionCard}>
-        <Text style={s.sectionTitle}>Kiểm tra từng động cơ & Đảo chiều</Text>
+        <Text style={s.sectionTitle}>{showInvert ? 'Kiểm tra từng động cơ & Đảo chiều' : 'Kiểm tra từng động cơ'}</Text>
         <Text style={s.hintText}>
           Kê xe lên cho bánh không chạm đất, rồi nhấn giữ KIỂM TRA: bánh đó quay thử theo chiều TIẾN (40 %), thả tay là dừng.
-          Bánh quay ngược thì gạt Đảo chiều: khi đang kết nối, xe đổi chiều động cơ ngay (lưu luôn vào xe).
+          {showInvert
+            ? ' Bánh quay ngược thì gạt Đảo chiều: khi đang kết nối, xe đổi chiều động cơ ngay (lưu luôn vào xe).'
+            : ' Đảo chiều từng động cơ chỉ có trong chế độ TEST.'}
         </Text>
 
         <View style={s.motorGrid}>
@@ -41,6 +46,7 @@ export function MotorSubPage({
             <View key={w} style={s.motorCard}>
               <View style={s.motorHeader}>
                 <Text style={s.motorName}>BÁNH {w.toUpperCase()}</Text>
+                {showInvert ? (
                 <View style={s.invertRow}>
                   <Text style={s.invertLabel}>Đảo chiều</Text>
                   <Switch
@@ -53,6 +59,7 @@ export function MotorSubPage({
                     }
                   />
                 </View>
+                ) : null}
               </View>
 
               <Pressable

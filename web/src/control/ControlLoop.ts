@@ -23,9 +23,28 @@ export class ControlLoop {
   private softAccelMs = 0;
   private lastTick = 0;
   private seq = 0;
+  private wasConnected = false;
   private timer: ReturnType<typeof setInterval> | null = null;
+  /** Lệnh của nhịp gần nhất (đã làm mềm) — cái xe thực sự nhận khi đang kết nối. */
+  private output: ControlInput = { ...NEUTRAL_INPUT };
+  private listeners = new Set<() => void>();
 
   constructor(private readonly transport: Transport) {}
+
+  /** Lệnh đang gửi; đổi tham chiếu chỉ khi giá trị đổi (dùng được với useSyncExternalStore). */
+  getOutput = (): ControlInput => this.output;
+
+  subscribe = (cb: () => void): (() => void) => {
+    this.listeners.add(cb);
+    return () => this.listeners.delete(cb);
+  };
+
+  private publish(next: ControlInput): void {
+    const o = this.output;
+    if (o.x === next.x && o.y === next.y && o.flags === next.flags && o.speedPwm === next.speedPwm) return;
+    this.output = next;
+    this.listeners.forEach((cb) => cb());
+  }
 
   start(): void {
     if (this.timer) return;
@@ -48,6 +67,7 @@ export class ControlLoop {
     // Giữ mức tốc độ (speedPwm): chỉ dừng, không đổi mức.
     this.input = { ...NEUTRAL_INPUT, speedPwm: this.input.speedPwm };
     this.sent = { x: 0, y: 0 };
+    this.publish({ ...this.input });
   }
 
   setSoftAccel(ms: number): void {
@@ -63,17 +83,24 @@ export class ControlLoop {
       x: rampToward(this.sent.x, this.input.x, step),
       y: rampToward(this.sent.y, this.input.y, step),
     };
-    return { ...this.input, x: this.sent.x, y: this.sent.y };
+    const out = { ...this.input, x: this.sent.x, y: this.sent.y };
+    this.publish(out);
+    return out;
   }
 
   private tick = (): void => {
-    if (this.transport.getStatus().state !== 'connected') {
+    const connected = this.transport.getStatus().state === 'connected';
+    if (connected !== this.wasConnected) {
+      // Vừa kết nối / mất kết nối: tăng tốc mềm bắt đầu lại từ 0.
+      this.wasConnected = connected;
       this.sent = { x: 0, y: 0 };
       this.lastTick = 0;
-      return;
     }
+    // Chưa kết nối vẫn tính (không gửi) để màn hình xem trước được tốc độ.
+    const out = this.nextOutput(Date.now());
+    if (!connected) return;
     const nextSeq = (this.seq + 1) & 0xff;
-    if (this.transport.send(encodeControl(nextSeq, this.nextOutput(Date.now())))) this.seq = nextSeq;
+    if (this.transport.send(encodeControl(nextSeq, out))) this.seq = nextSeq;
   };
 
   /** Trang bị ẩn -> về trung tính, gửi lệnh dừng và ngừng gửi (ESP32 failsafe sau 500 ms). */

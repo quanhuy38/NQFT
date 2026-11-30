@@ -1,7 +1,9 @@
 // Màn hình tay cầm — chuyển từ ControllerScreen của NQFT (juctxy.github.io/NQFT).
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bluetooth, BookOpen, Circle, Settings, Square, Triangle, X } from 'lucide-react';
-import { clampJoystick, mixDrive, normalizeJoystick, type Vec } from '../drive/driveModel';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bluetooth, BookOpen, Circle, FlaskConical, Settings, Square, Triangle, X } from 'lucide-react';
+import { DPAD, dpadVector, useControlMode } from '../drive/controlMode';
+import { clampJoystick, normalizeJoystick, type Vec } from '../drive/driveModel';
+import { exitTestMode, useTestMode } from '../drive/testMode';
 import { useController } from '../drive/ControllerContext';
 import { nearbyDeviceName, useBluetooth } from '../hooks/BluetoothContext';
 import { useDriveInput } from '../hooks/useDriveInput';
@@ -9,6 +11,7 @@ import { ButtonBit } from '../protocol/constants';
 import { Pressable, Text, View, shadow, sx, type Style } from '../ui/rn';
 import { BluetoothPicker } from './BluetoothPicker';
 import { SpeedPresetSelector } from './SpeedPresetSelector';
+import { TestCodeDialog } from './TestCodeDialog';
 import logo from '../assets/logo.jpg';
 
 const CANVAS_W = 840;
@@ -57,7 +60,7 @@ function Joystick({ wheelType, onChange }: { wheelType: string; onChange: (v: Ve
     <View
       role="slider"
       aria-label="Cần điều khiển analog 360 độ"
-      title={wheelType === 'standard' ? 'Lên xuống để tiến lùi, trái phải để quay tại chỗ' : 'Điều khiển xe di chuyển liên tục theo mọi hướng'}
+      title={wheelType === 'standard' ? 'Lên xuống để tiến lùi, trái phải để quay tại chỗ' : '8 hướng: lên, xuống, trái, phải và 4 hướng chéo'}
       style={s.joystick}
       className="rn-touch"
       onPointerDown={down}
@@ -73,6 +76,42 @@ function Joystick({ wheelType, onChange }: { wheelType: string; onChange: (v: Ve
       <View style={[s.joystickKnob, { transform: `translate(${pos.x}px, ${pos.y}px)`, pointerEvents: 'none' }]}>
         <View style={s.joystickKnobInner} />
       </View>
+    </View>
+  );
+}
+
+/**
+ * D-pad 4 nút LÊN / XUỐNG / TRÁI / PHẢI, thay cho joystick (Cài đặt → Tay điều khiển).
+ * Gửi y nguyên như joystick kéo hết cỡ: byte y / x của gói CONTROL = 0 hoặc ±100.
+ * Giữ 2 nút cùng lúc được (LÊN + PHẢI = chéo với Omni / Mecanum).
+ */
+function DPad({ wheelType, onChange }: { wheelType: string; onChange: (v: Vec) => void }) {
+  const mask = useRef(0);
+  const set = (bit: number, on: boolean) => {
+    mask.current = on ? mask.current | bit : mask.current & ~bit;
+    onChange(dpadVector(mask.current));
+  };
+  // Rời màn hình khi đang giữ -> thả hết.
+  const release = useRef(onChange);
+  release.current = onChange;
+  useEffect(() => () => release.current({ x: 0, y: 0 }), []);
+  const btn = (bit: number, label: string, style: Style, icon: ReactNode) => (
+    <HoldButton label={label} style={sx(s.dpadButton, style)} pressedStyle={s.dpadPressed} onDown={() => set(bit, true)} onUp={() => set(bit, false)}>
+      {icon}
+    </HoldButton>
+  );
+  return (
+    <View
+      role="group"
+      aria-label="D-pad lên xuống trái phải"
+      title={wheelType === 'standard' ? 'Lên xuống để tiến lùi, trái phải để quay tại chỗ' : 'Giữ 2 nút cùng lúc để đi chéo'}
+      style={s.dpad}
+    >
+      {btn(DPAD.Up, 'LÊN', s.dpadUp, <ArrowUp color="#fff" size={30} strokeWidth={2.6} />)}
+      {btn(DPAD.Down, 'XUỐNG', s.dpadDown, <ArrowDown color="#fff" size={30} strokeWidth={2.6} />)}
+      {btn(DPAD.Left, 'TRÁI', s.dpadLeft, <ArrowLeft color="#fff" size={30} strokeWidth={2.6} />)}
+      {btn(DPAD.Right, 'PHẢI', s.dpadRight, <ArrowRight color="#fff" size={30} strokeWidth={2.6} />)}
+      <View style={[s.dpadCenter, { pointerEvents: 'none' }]} />
     </View>
   );
 }
@@ -130,34 +169,20 @@ function HoldButton({
 export function ControllerScreen({ onOpenInstructions, onOpenSettings }: { onOpenInstructions: () => void; onOpenSettings: () => void }) {
   const { driveSettings, activeDriveProfile: profile, driveSettingsReady, selectSpeedLevel } = useController();
   const bt = useBluetooth();
-  const drive = useDriveInput(bt.controlLoop, profile, driveSettings.activeLevel, bt.connectionKey, bt.carSpeed);
+  const testMode = useTestMode();
+  // Ngoài chế độ TEST: không có mức tốc độ, gói CONTROL không mang byte speedPwm.
+  const drive = useDriveInput(bt.controlLoop, profile, driveSettings.activeLevel, bt.connectionKey, bt.carSpeed, testMode);
+  const [codeVisible, setCodeVisible] = useState(false);
   const noPwmPin = Boolean(bt.connectedDevice) && bt.carSpeed.noPwmPin;
-  const [joystick, setJoystick] = useState<Vec>({ x: 0, y: 0 });
-  const [rotate, setRotate] = useState(0);
   const [pickerVisible, setPickerVisible] = useState(false);
   const viewport = useViewport();
   const scale = 0.96 * Math.min(viewport.width / CANVAS_W, viewport.height / CANVAS_H);
-  const wheelPwm = mixDrive(profile, driveSettings.activeLevel, joystick, rotate, noPwmPin);
+  const [controlMode] = useControlMode();
+  // PWM thật do vi điều khiển trên xe báo lên (Car.reportPwm); null = xe chưa báo.
+  const wheelPwm = bt.carPwm;
 
-  const onJoystickChange = (value: Vec) => {
-    setJoystick(value);
-    drive.setJoystick(value);
-  };
-  const onRotateChange = (value: number) => {
-    setRotate(value);
-    drive.setRotate(value);
-  };
-
-  useEffect(() => {
-    const resetReadout = () => {
-      if (document.hidden) {
-        setJoystick({ x: 0, y: 0 });
-        setRotate(0);
-      }
-    };
-    document.addEventListener('visibilitychange', resetReadout);
-    return () => document.removeEventListener('visibilitychange', resetReadout);
-  }, []);
+  const onJoystickChange = (value: Vec) => drive.setJoystick(value);
+  const onRotateChange = (value: number) => drive.setRotate(value);
 
   const openPicker = useCallback(() => {
     setPickerVisible(true);
@@ -182,12 +207,27 @@ export function ControllerScreen({ onOpenInstructions, onOpenSettings }: { onOpe
           </View>
 
           <View style={s.levelGroup}>
-            <Text style={s.wheelTypeLabel}>
-              Bánh: {profile.wheelType === 'standard' ? 'Standard' : profile.wheelType === 'omni' ? 'Omni' : 'Mecanum'}
-            </Text>
+            <View style={s.levelHeader}>
+              <Text style={s.wheelTypeLabel}>
+                Bánh: {profile.wheelType === 'standard' ? 'Standard' : profile.wheelType === 'omni' ? 'Omni' : 'Mecanum'}
+              </Text>
+              {testMode ? (
+                <Pressable label="Thoát chế độ TEST" onPress={exitTestMode} style={[s.testChip, s.testChipOn]}>
+                  <FlaskConical color="#fff" size={11} />
+                  <Text style={s.testChipTextOn}>TEST</Text>
+                  <X color="#fff" size={11} />
+                </Pressable>
+              ) : (
+                <Pressable label="Vào chế độ TEST" onPress={() => setCodeVisible(true)} style={s.testChip}>
+                  <FlaskConical color="#06324d" size={11} />
+                  <Text style={s.testChipText}>TEST</Text>
+                </Pressable>
+              )}
+            </View>
             <SpeedPresetSelector
               level={driveSettings.activeLevel}
               wheelPwm={wheelPwm}
+              showLevels={testMode}
               noPwmPin={noPwmPin}
               ready={driveSettingsReady}
               onSelectLevel={selectSpeedLevel}
@@ -227,7 +267,11 @@ export function ControllerScreen({ onOpenInstructions, onOpenSettings }: { onOpe
         <View style={s.gamepadBody}>
           <View style={[s.gamepadBridge, { pointerEvents: 'none' }]} />
           <View style={s.gripCircle}>
-            <Joystick wheelType={profile.wheelType} onChange={onJoystickChange} />
+            {controlMode === 'dpad' ? (
+              <DPad wheelType={profile.wheelType} onChange={onJoystickChange} />
+            ) : (
+              <Joystick wheelType={profile.wheelType} onChange={onJoystickChange} />
+            )}
           </View>
 
           <View style={s.centerButtons}>
@@ -270,6 +314,7 @@ export function ControllerScreen({ onOpenInstructions, onOpenSettings }: { onOpe
 
       <BluetoothPicker
         visible={pickerVisible}
+        linkKind={bt.linkKind}
         devices={bt.devices}
         isScanning={bt.isScanning}
         isConnecting={bt.isConnecting}
@@ -280,6 +325,7 @@ export function ControllerScreen({ onOpenInstructions, onOpenSettings }: { onOpe
         onConnect={bt.connect}
         onDisconnect={bt.disconnect}
       />
+      <TestCodeDialog visible={codeVisible} onClose={() => setCodeVisible(false)} />
     </View>
   );
 }
@@ -314,6 +360,20 @@ const s: Record<string, Style> = {
     transform: 'translateX(-16px)',
   },
   wheelTypeLabel: { color: '#334155', fontSize: 11, fontWeight: 700 },
+  levelHeader: { alignItems: 'center', flexDirection: 'row', gap: 8 },
+  testChip: {
+    alignItems: 'center',
+    borderColor: '#06324d',
+    borderRadius: 999,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: 3,
+    height: 18,
+    padding: '0 7px',
+  },
+  testChipOn: { backgroundColor: '#f47518', borderColor: '#f47518' },
+  testChipText: { color: '#06324d', fontSize: 9, fontWeight: 800 },
+  testChipTextOn: { color: '#fff', fontSize: 9, fontWeight: 800 },
   rightTopStack: { alignItems: 'stretch', gap: 6 },
   bluetoothButton: {
     alignItems: 'center',
@@ -390,6 +450,25 @@ const s: Record<string, Style> = {
     ...shadow('#000000', 0.5, 8, 6),
   },
   joystickKnobInner: { borderColor: 'rgba(255,255,255,0.4)', borderRadius: 12, borderWidth: 2, height: 24, width: 24 },
+  dpad: { height: 210, position: 'relative', width: 210 },
+  dpadButton: {
+    alignItems: 'center',
+    backgroundColor: '#f47518',
+    borderColor: '#ffad66',
+    borderRadius: 14,
+    borderWidth: 3,
+    height: 70,
+    justifyContent: 'center',
+    position: 'absolute',
+    width: 70,
+    ...shadow('#000000', 0.3, 6, 4),
+  },
+  dpadUp: { left: 70, top: 0 },
+  dpadDown: { bottom: 0, left: 70 },
+  dpadLeft: { left: 0, top: 70 },
+  dpadRight: { right: 0, top: 70 },
+  dpadCenter: { backgroundColor: '#042337', borderRadius: 10, height: 50, left: 80, position: 'absolute', top: 80, width: 50 },
+  dpadPressed: { backgroundColor: '#10b981', borderColor: '#d1fae5', transform: 'scale(0.94)' },
   centerButtons: { alignItems: 'center', gap: 12, marginTop: -40, zIndex: 2 },
   rotateControls: { flexDirection: 'row', gap: 6 },
   rotateButton: { alignItems: 'center', backgroundColor: '#0b8795', borderRadius: 8, justifyContent: 'center', minHeight: 34, paddingLeft: 8, paddingRight: 8 },

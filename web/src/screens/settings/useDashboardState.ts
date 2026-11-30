@@ -58,7 +58,7 @@ export function useDashboardState(bt: BluetoothValue, sync: StatusChipKind | nul
   return {
     connectionStatus,
     robotName,
-    chipFamily: 'ESP32',
+    chipFamily: bt.linkKind === 'classic' ? 'BT Classic' : 'ESP32',
     battery,
     cardStates,
     devStatusOverride,

@@ -38,7 +38,25 @@ describe('decodeTelemetry', () => {
 
   it('giải mã little-endian', () => {
     const view = new DataView(new Uint8Array([0xfc, 0x1c, 0x01, 0x2a]).buffer);
-    expect(decodeTelemetry(view)).toEqual({ batteryMv: 7420, status: 1, failsafe: true, lastSeq: 42, noPwmPin: false, speedPwm: false });
+    expect(decodeTelemetry(view)).toEqual({
+      batteryMv: 7420,
+      status: 1,
+      failsafe: true,
+      lastSeq: 42,
+      noPwmPin: false,
+      speedPwm: false,
+      wheelPwm: null,
+    });
+  });
+
+  it('v7: bit 3 + byte 4..8 = PWM thật 4 bánh, byte 8 = chiều (bit i = bánh i quay lùi)', () => {
+    // FL 200 tiến, FR 200 lùi, BL 0, BR 255 lùi
+    const t = decodeTelemetry(new DataView(new Uint8Array([0, 0, 0b1100, 7, 200, 200, 0, 255, 0b1010]).buffer));
+    expect(t?.wheelPwm).toEqual([200, -200, 0, -255]);
+    // Có 9 byte nhưng không bật bit 3 -> coi như không báo
+    expect(decodeTelemetry(new DataView(new Uint8Array([0, 0, 0b0100, 7, 1, 2, 3, 4, 0]).buffer))?.wheelPwm).toBeNull();
+    // Bật bit 3 nhưng gói cũ 4 byte -> không báo
+    expect(decodeTelemetry(new DataView(new Uint8Array([0, 0, 0b1000, 7]).buffer))?.wheelPwm).toBeNull();
   });
 
   it('trả null khi gói quá ngắn', () => {

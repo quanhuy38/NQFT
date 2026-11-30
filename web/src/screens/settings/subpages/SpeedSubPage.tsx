@@ -19,8 +19,8 @@ export function SpeedSubPage({ level, onSelectLevel, noPwmPin = false }: SpeedSu
           <View style={s.warnBox}>
             <Text style={s.warnText}>Trong code chưa set up chân PWM</Text>
             <Text style={s.hintText}>
-              Xe luôn chạy PWM 255. Muốn có Chậm / Vừa / Nhanh: khai báo chân PWM (EN) cho cả 4 bánh, ví dụ
-              Car.wheelFL(32, 33, 25, false), rồi nạp lại code.
+              Xe luôn chạy PWM 255. Muốn có Chậm / Vừa / Nhanh: nối chân PWM (EN) của driver cho cả 4 bánh, dùng
+              mức speedPwm nhận từ web trong code xe, rồi nạp lại code.
             </Text>
           </View>
         ) : (

@@ -1,7 +1,8 @@
 import { LEVEL_PWM, SPEED_LEVEL_LABELS, SPEED_LEVELS, WHEEL_IDS, type SpeedLevel } from '../drive/driveModel';
 import { Pressable, Text, View, type Style } from '../ui/rn';
 
-const formatPwm = (pwm: number) => {
+const formatPwm = (pwm: number | undefined) => {
+  if (pwm === undefined) return '—';
   const value = Math.round(pwm);
   return value > 0 ? `+${value}` : `${value}`;
 };
@@ -9,12 +10,16 @@ const formatPwm = (pwm: number) => {
 export function SpeedPresetSelector({
   level,
   wheelPwm,
+  showLevels = true,
   noPwmPin = false,
   ready,
   onSelectLevel,
 }: {
   level: SpeedLevel;
-  wheelPwm: Record<(typeof WHEEL_IDS)[number], number>;
+  /** PWM thật do xe báo lên; null = xe chưa báo / chưa kết nối -> hiện "—". */
+  wheelPwm: Record<(typeof WHEEL_IDS)[number], number> | null;
+  /** false (ngoài chế độ TEST): ẩn nút Chậm / Vừa / Nhanh, chỉ còn ô PWM. */
+  showLevels?: boolean;
   /** Xe báo trong code chưa khai báo chân PWM -> ẩn mức tốc độ. */
   noPwmPin?: boolean;
   ready: boolean;
@@ -22,7 +27,7 @@ export function SpeedPresetSelector({
 }) {
   return (
     <View style={s.root}>
-      {noPwmPin ? (
+      {!showLevels ? null : noPwmPin ? (
         <View style={s.noPwm}>
           <Text style={s.noPwmText}>Trong code chưa set up chân PWM</Text>
         </View>
@@ -50,11 +55,16 @@ export function SpeedPresetSelector({
         })}
       </View>
       )}
-      <View role="group" aria-label="PWM lệnh tính cho từng bánh" style={s.readouts}>
+      <View
+        role="group"
+        aria-label="PWM thực tế từng động cơ"
+        title={wheelPwm ? 'PWM do vi điều khiển trên xe báo lên' : 'Xe chưa báo PWM (chưa kết nối, hoặc code xe chưa gọi Car.reportPwm)'}
+        style={s.readouts}
+      >
         {WHEEL_IDS.map((wheel) => (
           <View key={wheel} style={s.readout}>
             <Text style={s.wheelLabel}>{wheel.toUpperCase()}:</Text>
-            <Text style={s.pwmValue}>{formatPwm(wheelPwm[wheel])}</Text>
+            <Text style={[s.pwmValue, !wheelPwm && s.pwmMissing]}>{formatPwm(wheelPwm?.[wheel])}</Text>
           </View>
         ))}
       </View>
@@ -112,5 +122,6 @@ const s: Record<string, Style> = {
   },
   readout: { alignItems: 'center', flexDirection: 'row', gap: 2, justifyContent: 'center' },
   wheelLabel: { color: '#334155', flexShrink: 0, fontSize: 9, fontWeight: 700, width: 18 },
+  pwmMissing: { color: '#94a3b8' },
   pwmValue: { color: '#f47518', flexShrink: 0, fontSize: 10, fontVariantNumeric: 'tabular-nums', fontWeight: 800, textAlign: 'right', width: 30 },
 };

@@ -3,9 +3,10 @@ export type SubPageId =
   | 'wheelType'
   | 'motor'
   | 'calibrate'
-  | 'controllerStub'
+  | 'controller'
   | 'hardwareStub'
-  | 'advanced';
+  | 'advanced'
+  | 'connection';
 
 /**
  * Status chip kinds:
