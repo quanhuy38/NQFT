@@ -2,8 +2,7 @@ import {
   CONFIG_PACKET_LEN,
   CONFIG_V1_LEN,
   CONFIG_VERSION,
-  CONTROL_PACKET_LEN,
-  CONTROL_SPEED_PACKET_LEN,
+  CONTROL_FULL_PACKET_LEN,
   TELEMETRY_PACKET_LEN,
   TELEMETRY_PWM_PACKET_LEN,
   TEST_PACKET_LEN,
@@ -31,17 +30,19 @@ export interface CarConfig {
 }
 
 export interface ControlInput {
-  /** Trục Oy -100..100: dương = hướng lên (tiến) */
+  /** Trục Oy -100..100 theo độ kéo joystick: dương = hướng lên (tiến) */
   y: number;
-  /** Trục Ox -100..100: dương = sang phải */
+  /** Trục Ox -100..100 theo độ kéo joystick: dương = sang phải */
   x: number;
   /** bitmask ButtonBit: nút đang giữ (bit 0..7) */
   flags: number;
   /**
-   * v6: PWM khi tốc độ = 100 % (mức tốc độ đang chọn). Có giá trị -> gói 5 byte;
-   * không có -> gói 4 byte như cũ (xe cũ).
+   * PWM khi tốc độ = 100 % (mức tốc độ, chỉ chế độ TEST). Không có -> byte 4 = 0 = "không có mức",
+   * xe hiểu là 255.
    */
   speedPwm?: number;
+  /** v8: 4 nút D-pad đang giữ, bit 0..3 = LÊN, XUỐNG, TRÁI, PHẢI (byte 5). */
+  dpad?: number;
 }
 
 export interface Telemetry {
@@ -67,15 +68,16 @@ function clampAxis(v: number): number {
   return Math.max(-100, Math.min(100, Math.round(v)));
 }
 
+/** v8: luôn 6 byte [seq, y, x, flags, speedPwm (0 = không có mức), dpad]. Xe cũ chỉ đọc 4 byte đầu. */
 export function encodeControl(seq: number, input: ControlInput): Uint8Array<ArrayBuffer> {
-  const withSpeed = input.speedPwm !== undefined;
-  const buf = new Uint8Array(new ArrayBuffer(withSpeed ? CONTROL_SPEED_PACKET_LEN : CONTROL_PACKET_LEN));
+  const buf = new Uint8Array(new ArrayBuffer(CONTROL_FULL_PACKET_LEN));
   const view = new DataView(buf.buffer);
   view.setUint8(0, seq & 0xff);
   view.setInt8(1, clampAxis(input.y));
   view.setInt8(2, clampAxis(input.x));
   view.setUint8(3, input.flags & 0xff);
-  if (withSpeed) view.setUint8(4, clampByte(input.speedPwm ?? 255, 255) || 255);
+  view.setUint8(4, input.speedPwm === undefined ? 0 : clampByte(input.speedPwm, 255) || 255);
+  view.setUint8(5, (input.dpad ?? 0) & 0x0f);
   return buf;
 }
 

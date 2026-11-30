@@ -307,7 +307,7 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
         subPageTitle = 'Tay điều khiển';
         subPageDesc = 'Lái bằng joystick hoặc D-pad 4 nút lên / xuống / trái / phải.';
         subPageContent = (
-          <ControllerSubPage mode={draftMode} wheelType={profile.wheelType} onChange={setDraftMode} />
+          <ControllerSubPage mode={draftMode} onChange={setDraftMode} />
         );
         break;
 

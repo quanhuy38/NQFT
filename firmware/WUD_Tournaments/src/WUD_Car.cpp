@@ -41,10 +41,10 @@ portMUX_TYPE g_cfgMux = portMUX_INITIALIZER_UNLOCKED;
 int clamp100(int v) { return v > 100 ? 100 : (v < -100 ? -100 : v); }
 
 // Ví dụ mask 0x30 -> "TRIANGLE+CROSS"; 0 -> "-".
-const char* buttonList(uint8_t mask, char* buf, size_t len) {
+const char* buttonList(uint16_t mask, char* buf, size_t len) {
   size_t n = 0;
   buf[0] = '\0';
-  for (uint8_t i = 0; i < 8; i++) {
+  for (uint8_t i = 0; i < WUD_Data::BUTTON_COUNT; i++) {
     if (!(mask & (1u << i))) continue;
     n += snprintf(buf + n, n < len ? len - n : 0, "%s%s", n ? "+" : "", WUD_Data::buttonName(i));
   }
@@ -133,7 +133,7 @@ WUD_Car::WUD_Car() : _log(&Serial) {}
 
 void WUD_Car::logf(const char* fmt, ...) {
   if (!_log) return;
-  char buf[128];
+  char buf[192];
   va_list ap;
   va_start(ap, fmt);
   vsnprintf(buf, sizeof(buf), fmt, ap);
@@ -265,6 +265,8 @@ void WUD_Car::_bleControl(const uint8_t* d, size_t len) {
   if (len < WUD_CONTROL_PACKET_LEN) return;  // gói không hợp lệ
   // Byte 4 (v6): PWM của mức tốc độ. Web cũ gửi 4 byte -> 255. 0 coi như 255.
   _speedPwm = (len >= WUD_CONTROL_SPEED_LEN && d[4]) ? d[4] : 255;
+  // Byte 5 (v8): 4 nút D-pad. Web cũ không gửi -> 0.
+  _dpad = len >= WUD_CONTROL_FULL_LEN ? (d[5] & 0x0F) : 0;
   _packet = (uint32_t)d[0] | ((uint32_t)d[1] << 8) | ((uint32_t)d[2] << 16) | ((uint32_t)d[3] << 24);
   _packetMs = millis();
   _packetCount++;
@@ -330,8 +332,9 @@ void WUD_Car::update() {
       uint8_t pwm = _speedPwm;
       if (pwm != _data.speedPwm && _debugMode) logf("[CMD] muc toc do: PWM %u\n", pwm);
       _data.speedPwm = pwm;
+      uint16_t buttons = (uint16_t)((p >> 24) & 0xFF) | ((uint16_t)_dpad.load() << 8);  // D-pad = bit 8..11
       applyControl((uint8_t)(p & 0xFF), (int8_t)clamp100((int8_t)((p >> 16) & 0xFF)),
-                   (int8_t)clamp100((int8_t)((p >> 8) & 0xFF)), (uint8_t)((p >> 24) & 0xFF));
+                   (int8_t)clamp100((int8_t)((p >> 8) & 0xFF)), buttons);
     }
   } else if (_data.connected && !_data.failsafe) {
     enterFailsafe(WUD_StopReason::Timeout);
@@ -348,8 +351,8 @@ void WUD_Car::update() {
 }
 
 // So với gói trước: chỉ báo thay đổi khi x, y hoặc nút khác đi (seq không tính).
-void WUD_Car::applyControl(uint8_t seq, int8_t x, int8_t y, uint8_t flags) {
-  uint8_t old = _data.buttons;
+void WUD_Car::applyControl(uint8_t seq, int8_t x, int8_t y, uint16_t flags) {
+  uint16_t old = _data.buttons;
   bool changed = x != _data.x || y != _data.y || flags != old;
   _data.seq = seq;
   _data.x = x;
@@ -362,7 +365,7 @@ void WUD_Car::applyControl(uint8_t seq, int8_t x, int8_t y, uint8_t flags) {
   _data.changed = true;
 
   if (_debugMode) {  // DebugMode = 0 -> không in dữ liệu nhận được
-    char a[64], b[64];
+    char a[112], b[112];
     if (_data.pressed || _data.released) {
       logf("[BTN] nhan=%s tha=%s\n", buttonList(_data.pressed, a, sizeof a),
            buttonList(_data.released, b, sizeof b));

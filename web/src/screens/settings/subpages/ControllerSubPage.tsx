@@ -1,21 +1,18 @@
 import { theme } from '../theme';
 import type { ControlMode } from '../../../drive/controlMode';
-import type { WheelType } from '../../../drive/driveModel';
 import { Pressable, Text, View, type Style } from '../../../ui/rn';
 
 const OPTIONS: { mode: ControlMode; name: string; detail: string }[] = [
-  { mode: 'joystick', name: 'Joystick', detail: 'Cần analog 360°, kéo theo hướng muốn đi' },
+  { mode: 'joystick', name: 'Joystick', detail: 'Cần analog 360°, gửi độ kéo −100..100' },
   { mode: 'dpad', name: 'D-pad', detail: '4 nút LÊN / XUỐNG / TRÁI / PHẢI' },
 ];
 
 interface ControllerSubPageProps {
   mode: ControlMode;
-  wheelType: WheelType;
   onChange: (mode: ControlMode) => void;
 }
 
-export function ControllerSubPage({ mode, wheelType, onChange }: ControllerSubPageProps) {
-  const standard = wheelType === 'standard';
+export function ControllerSubPage({ mode, onChange }: ControllerSubPageProps) {
   return (
     <View style={s.container}>
       <View style={s.sectionCard}>
@@ -42,17 +39,32 @@ export function ControllerSubPage({ mode, wheelType, onChange }: ControllerSubPa
 
       <View style={s.sectionCard}>
         <Text style={s.sectionTitle}>Dữ liệu gửi xuống xe</Text>
-        <Text style={s.hintText}>
-          Joystick và D-pad gửi giống hệt nhau, xe không cần nạp lại code: chỉ dùng byte y (byte 1) và byte x (byte 2) của gói
-          CONTROL, mỗi byte là 0 hoặc ±100. Nhanh chậm do code trên xe quyết định (mức Chậm / Vừa / Nhanh chỉ có ở chế độ TEST).
-        </Text>
+        {mode === 'joystick' ? (
+          <Text style={s.hintText}>
+            Joystick gửi ĐỘ KÉO: byte y (byte 1) và byte x (byte 2) của gói CONTROL, từ −100 đến 100. Kéo càng xa số càng lớn,
+            thả tay về 0; kéo chéo thì cả x lẫn y cùng khác 0.
+          </Text>
+        ) : (
+          <Text style={s.hintText}>
+            D-pad là 4 NÚT, gửi ở byte 5 của gói CONTROL (mỗi nút 1 bit), không gửi x, y. Giữ nhiều nút cùng lúc được; xe tự
+            quyết mỗi nút làm gì.
+          </Text>
+        )}
         <View style={s.table}>
-          {[
-            ['LÊN', 'y = +100', 'Car.data().y > 0'],
-            ['XUỐNG', 'y = −100', 'Car.data().y < 0'],
-            ['PHẢI', 'x = +100', 'Car.data().x > 0'],
-            ['TRÁI', 'x = −100', 'Car.data().x < 0'],
-          ].map(([k, v, c]) => (
+          {(mode === 'joystick'
+            ? [
+                ['Kéo LÊN', 'y = 1..100', 'Car.data().y > 0'],
+                ['Kéo XUỐNG', 'y = −1..−100', 'Car.data().y < 0'],
+                ['Kéo PHẢI', 'x = 1..100', 'Car.data().x > 0'],
+                ['Kéo TRÁI', 'x = −1..−100', 'Car.data().x < 0'],
+              ]
+            : [
+                ['LÊN', 'bit 0', 'isPressed(WUD_BIT_UP)'],
+                ['XUỐNG', 'bit 1', 'isPressed(WUD_BIT_DOWN)'],
+                ['TRÁI', 'bit 2', 'isPressed(WUD_BIT_LEFT)'],
+                ['PHẢI', 'bit 3', 'isPressed(WUD_BIT_RIGHT)'],
+              ]
+          ).map(([k, v, c]) => (
             <View key={k} style={s.row}>
               <Text style={s.cellKey}>{k}</Text>
               <Text style={s.cellVal}>{v}</Text>
@@ -61,9 +73,8 @@ export function ControllerSubPage({ mode, wheelType, onChange }: ControllerSubPa
           ))}
         </View>
         <Text style={s.hintText}>
-          {standard
-            ? 'Bánh Standard: chỉ 4 hướng. Giữ LÊN + PHẢI cùng lúc vẫn chỉ tiến (trục dọc được ưu tiên); TRÁI / PHẢI = xoay tại chỗ.'
-            : 'Bánh Omni / Mecanum: giữ 2 nút cùng lúc để đi chéo (ví dụ LÊN + PHẢI → x = y = +100); TRÁI / PHẢI = đi ngang.'}
+          Nhanh chậm do code trên xe quyết định (mức Chậm / Vừa / Nhanh chỉ có ở chế độ TEST). Ví dụ code: DriveCar trong thư
+          viện WUD_Tournaments.
         </Text>
       </View>
     </View>
