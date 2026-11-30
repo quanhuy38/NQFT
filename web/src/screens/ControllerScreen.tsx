@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPoi
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bluetooth, BookOpen, Circle, FlaskConical, Settings, Square, Triangle, X } from 'lucide-react';
 import { DPAD, dpadVector, useControlMode } from '../drive/controlMode';
 import { clampJoystick, normalizeJoystick, type Vec } from '../drive/driveModel';
-import { exitTestMode, useTestMode } from '../drive/testMode';
+import { useTestMode } from '../drive/testMode';
 import { useController } from '../drive/ControllerContext';
 import { nearbyDeviceName, useBluetooth } from '../hooks/BluetoothContext';
 import { useDriveInput } from '../hooks/useDriveInput';
@@ -11,7 +11,6 @@ import { ButtonBit } from '../protocol/constants';
 import { Pressable, Text, View, shadow, sx, type Style } from '../ui/rn';
 import { BluetoothPicker } from './BluetoothPicker';
 import { SpeedPresetSelector } from './SpeedPresetSelector';
-import { TestCodeDialog } from './TestCodeDialog';
 import logo from '../assets/logo.jpg';
 
 const CANVAS_W = 840;
@@ -172,7 +171,6 @@ export function ControllerScreen({ onOpenInstructions, onOpenSettings }: { onOpe
   const testMode = useTestMode();
   // Ngoài chế độ TEST: không có mức tốc độ, gói CONTROL không mang byte speedPwm.
   const drive = useDriveInput(bt.controlLoop, profile, driveSettings.activeLevel, bt.connectionKey, bt.carSpeed, testMode);
-  const [codeVisible, setCodeVisible] = useState(false);
   const noPwmPin = Boolean(bt.connectedDevice) && bt.carSpeed.noPwmPin;
   const [pickerVisible, setPickerVisible] = useState(false);
   const viewport = useViewport();
@@ -211,18 +209,13 @@ export function ControllerScreen({ onOpenInstructions, onOpenSettings }: { onOpe
               <Text style={s.wheelTypeLabel}>
                 Bánh: {profile.wheelType === 'standard' ? 'Standard' : profile.wheelType === 'omni' ? 'Omni' : 'Mecanum'}
               </Text>
+              {/* Vào / thoát chế độ TEST ở Cài đặt -> 03 · Nâng cao; ở đây chỉ báo đang bật. */}
               {testMode ? (
-                <Pressable label="Thoát chế độ TEST" onPress={exitTestMode} style={[s.testChip, s.testChipOn]}>
+                <View role="status" aria-label="Đang ở chế độ TEST" style={[s.testChip, s.testChipOn]}>
                   <FlaskConical color="#fff" size={11} />
                   <Text style={s.testChipTextOn}>TEST</Text>
-                  <X color="#fff" size={11} />
-                </Pressable>
-              ) : (
-                <Pressable label="Vào chế độ TEST" onPress={() => setCodeVisible(true)} style={s.testChip}>
-                  <FlaskConical color="#06324d" size={11} />
-                  <Text style={s.testChipText}>TEST</Text>
-                </Pressable>
-              )}
+                </View>
+              ) : null}
             </View>
             <SpeedPresetSelector
               level={driveSettings.activeLevel}
@@ -325,7 +318,6 @@ export function ControllerScreen({ onOpenInstructions, onOpenSettings }: { onOpe
         onConnect={bt.connect}
         onDisconnect={bt.disconnect}
       />
-      <TestCodeDialog visible={codeVisible} onClose={() => setCodeVisible(false)} />
     </View>
   );
 }
@@ -372,7 +364,6 @@ const s: Record<string, Style> = {
     padding: '0 7px',
   },
   testChipOn: { backgroundColor: '#f47518', borderColor: '#f47518' },
-  testChipText: { color: '#06324d', fontSize: 9, fontWeight: 800 },
   testChipTextOn: { color: '#fff', fontSize: 9, fontWeight: 800 },
   rightTopStack: { alignItems: 'stretch', gap: 6 },
   bluetoothButton: {

@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react';
-import { ArrowLeft, RotateCcw, Save, Square } from 'lucide-react';
+import { ArrowLeft, Check, RotateCcw, Save } from 'lucide-react';
 import { theme } from '../theme';
 import type { StatusChipKind } from '../types';
 import { StatusChip } from './StatusChip';
@@ -13,10 +13,14 @@ interface SettingsSubPageScaffoldProps {
   canUndo?: boolean;
   canSave?: boolean;
   onBack: () => void;
-  onStop: () => void;
   onUndo?: () => void;
   onSaveToCar?: () => void;
   onRestoreDefaults?: () => void;
+  /**
+   * Có -> hiện nút "Xác nhận" ở góc phải dưới: áp dụng thay đổi của trang rồi quay lại.
+   * Trang dùng nút này giữ thay đổi ở dạng nháp; bấm "Quay lại" mà chưa xác nhận thì bỏ.
+   */
+  onConfirm?: () => void;
   children: ReactNode;
 }
 
@@ -27,10 +31,10 @@ export function SettingsSubPageScaffold({
   canUndo = false,
   canSave = false,
   onBack,
-  onStop,
   onUndo,
   onSaveToCar,
   onRestoreDefaults,
+  onConfirm,
   children,
 }: SettingsSubPageScaffoldProps) {
   return (
@@ -53,14 +57,6 @@ export function SettingsSubPageScaffold({
 
         <View style={s.topBarRight}>
           <StatusChip kind={connectionStatus} />
-          <Pressable
-            label="Dừng xe khẩn cấp"
-            onPress={onStop}
-            style={s.stopButton}
-          >
-            <Square color="#fff" size={14} fill="#fff" />
-            <Text style={s.stopText}>DỪNG</Text>
-          </Pressable>
         </View>
       </View>
 
@@ -134,6 +130,17 @@ export function SettingsSubPageScaffold({
               <Text style={s.footerButtonText}>Khôi phục</Text>
             </Pressable>
           )}
+
+          {onConfirm && (
+            <Pressable
+              label="Xác nhận thay đổi và quay lại"
+              onPress={onConfirm}
+              style={[s.footerButton, s.confirmButton]}
+            >
+              <Check color="#fff" size={15} strokeWidth={3} />
+              <Text style={s.saveButtonText}>Xác nhận</Text>
+            </Pressable>
+          )}
         </View>
       </View>
     </View>
@@ -199,25 +206,6 @@ const s: Record<string, Style> = {
     alignItems: 'center',
     flexDirection: 'row',
     gap: 10,
-  },
-  stopButton: {
-    alignItems: 'center',
-    backgroundColor: theme.danger,
-    borderRadius: 8,
-    cursor: 'pointer',
-    flexDirection: 'row',
-    gap: 6,
-    justifyContent: 'center',
-    minHeight: 44,
-    minWidth: 78,
-    paddingLeft: 12,
-    paddingRight: 12,
-  },
-  stopText: {
-    color: '#fff',
-    fontSize: 12,
-    fontWeight: 900,
-    letterSpacing: 0.5,
   },
   descRow: {
     backgroundColor: theme.background,
@@ -289,6 +277,12 @@ const s: Record<string, Style> = {
   saveButton: {
     backgroundColor: theme.accent,
     borderColor: theme.accent,
+  },
+  confirmButton: {
+    backgroundColor: theme.success,
+    borderColor: theme.success,
+    paddingLeft: 18,
+    paddingRight: 18,
   },
   saveButtonText: {
     color: '#fff',

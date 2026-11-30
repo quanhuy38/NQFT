@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { encodeControl } from '../protocol/packet';
 import { encodeFrame, FrameParser, FrameType } from '../protocol/serialFrame';
-import { LinkTransport } from './LinkTransport';
+import { CLASSIC_AVAILABLE, LinkTransport, loadLinkKind } from './LinkTransport';
 import { SerialTransport } from './SerialTransport';
 import type { Transport } from './Transport';
 
@@ -116,9 +116,21 @@ describe('LinkTransport', () => {
     classic.emit('classic-event'); // chưa chọn classic -> bỏ qua
     expect(seen).toEqual([]);
     link.setKind('classic');
+    if (!CLASSIC_AVAILABLE) {
+      // Đang phát triển: không cho chuyển, không ngắt BLE đang kết nối
+      expect(link.getKind()).toBe('ble');
+      expect(ble.disconnect).not.toHaveBeenCalled();
+      expect(localStorage.setItem).not.toHaveBeenCalled();
+      return;
+    }
     expect(ble.disconnect).toHaveBeenCalled();
     expect(link.getKind()).toBe('classic');
     expect(link.getStatus().state).toBe('disconnected');
     expect(localStorage.setItem).toHaveBeenCalledWith('@nqft/link-kind', 'classic');
+  });
+
+  it('Classic đang phát triển: máy đã lưu "classic" từ trước vẫn mở bằng BLE', () => {
+    vi.stubGlobal('localStorage', { getItem: () => 'classic', setItem: vi.fn() });
+    expect(loadLinkKind()).toBe(CLASSIC_AVAILABLE ? 'classic' : 'ble');
   });
 });

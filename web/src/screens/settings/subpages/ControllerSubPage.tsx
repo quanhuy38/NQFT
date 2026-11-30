@@ -44,14 +44,14 @@ export function ControllerSubPage({ mode, wheelType, onChange }: ControllerSubPa
         <Text style={s.sectionTitle}>Dữ liệu gửi xuống xe</Text>
         <Text style={s.hintText}>
           Joystick và D-pad gửi giống hệt nhau, xe không cần nạp lại code: chỉ dùng byte y (byte 1) và byte x (byte 2) của gói
-          CONTROL, mỗi byte là 0 hoặc ±100. Tốc độ thật do mức Chậm / Vừa / Nhanh quyết định.
+          CONTROL, mỗi byte là 0 hoặc ±100. Nhanh chậm do code trên xe quyết định (mức Chậm / Vừa / Nhanh chỉ có ở chế độ TEST).
         </Text>
         <View style={s.table}>
           {[
-            ['LÊN', 'y = +100', 'Car.y() > 0'],
-            ['XUỐNG', 'y = −100', 'Car.y() < 0'],
-            ['PHẢI', 'x = +100', 'Car.x() > 0'],
-            ['TRÁI', 'x = −100', 'Car.x() < 0'],
+            ['LÊN', 'y = +100', 'Car.data().y > 0'],
+            ['XUỐNG', 'y = −100', 'Car.data().y < 0'],
+            ['PHẢI', 'x = +100', 'Car.data().x > 0'],
+            ['TRÁI', 'x = −100', 'Car.data().x < 0'],
           ].map(([k, v, c]) => (
             <View key={k} style={s.row}>
               <Text style={s.cellKey}>{k}</Text>
