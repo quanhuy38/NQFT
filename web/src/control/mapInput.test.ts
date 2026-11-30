@@ -27,6 +27,13 @@ describe('mapDrive', () => {
     expect(mapDrive(standard, 'fast', up, newCar).speedPwm).toBe(255);
   });
 
+  it('chế độ thường (ngoài TEST): không có mức tốc độ, gói 4 byte, x / y = ±100 cả với xe cũ', () => {
+    const up = { ...idle, joystick: { x: 0, y: 1 } };
+    expect(mapDrive(standard, 'slow', up, newCar, false)).toEqual({ y: 100, x: 0, flags: 0 });
+    expect(mapDrive(standard, 'medium', up, undefined, false)).toEqual({ y: 100, x: 0, flags: 0 });
+    expect(mapDrive({ ...standard, maxLimit: 120 }, 'fast', up, newCar, false)).not.toHaveProperty('speedPwm');
+  });
+
   it('đẩy nhẹ cũng chạy hết mức; x, y chỉ là 0 hoặc ±100', () => {
     expect(mapDrive(standard, 'medium', { ...idle, joystick: { x: 0, y: 0.25 } }, newCar).y).toBe(100);
   });

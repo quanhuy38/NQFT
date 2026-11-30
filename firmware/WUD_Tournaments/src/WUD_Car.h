@@ -61,6 +61,14 @@ public:
   void onChange(Callback cb) { _onChange = cb; }
   void onConfigChange(Callback cb) { _onConfigChange = cb; }
 
+  // ===== 3. Báo PWM thật lên web =====
+
+  // Gọi mỗi khi code của bạn đặt PWM cho động cơ: web hiện 4 số này ở ô FL / FR / RL / RR.
+  // Mỗi giá trị -255..255: dương = bánh quay chiều tiến, âm = lùi, 0 = đứng. Thứ tự FL, FR, BL, BR.
+  // Ví dụ: analogWrite(EN_FL, 200); ... Car.reportPwm(200, 200, 200, 200);
+  // Chưa gọi lần nào -> web hiện "—". Giá trị đổi thì gửi ngay (tối đa 20 lần/giây).
+  void reportPwm(int fl, int fr, int bl, int br);
+
   // ===== Khác =====
   // Đo pin qua cầu phân áp để báo lên web. ratio = (R1 + R2) / R2.
   void setBatteryPin(int pin, float ratio) { _batPin = pin; _batRatio = ratio; }
@@ -114,6 +122,9 @@ private:
   bool _debugMode = true;
   uint32_t _lastLogMs = 0;
   uint32_t _lastTelemetryMs = 0;
+  int16_t _pwm[4] = {0, 0, 0, 0};
+  bool _pwmReported = false;
+  bool _pwmDirty = false;
 
   HardwareSerial* _serial = nullptr;  // != nullptr: chế độ Bluetooth Classic (beginSerial)
   WUD_FrameParser _parser;

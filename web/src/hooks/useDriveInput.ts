@@ -17,21 +17,23 @@ export function useDriveInput(
   level: SpeedLevel,
   connectedKey: string,
   car: CarSpeedCaps = UNKNOWN_CAR,
+  /** Chế độ TEST: có mức Chậm / Vừa / Nhanh (byte speedPwm). Ngoài TEST: không gửi tốc độ. */
+  speedLevels = true,
 ) {
   const input = useRef<DriveInput>({ joystick: { x: 0, y: 0 }, rotate: 0, buttons: 0 });
   const pressedAt = useRef(new Map<number, number>());
   const releaseTimers = useRef(new Map<number, ReturnType<typeof setTimeout>>());
-  const config = useRef({ profile, level, car });
-  config.current = { profile, level, car };
+  const config = useRef({ profile, level, car, speedLevels });
+  config.current = { profile, level, car, speedLevels };
 
   const push = useCallback(() => {
     const c = config.current;
     // speedPwm luôn ghi đè (undefined = gói 4 byte cho xe cũ).
-    controlLoop.setInput({ speedPwm: undefined, ...mapDrive(c.profile, c.level, input.current, c.car) });
+    controlLoop.setInput({ speedPwm: undefined, ...mapDrive(c.profile, c.level, input.current, c.car, c.speedLevels) });
   }, [controlLoop]);
 
   // Đổi hồ sơ / mức tốc độ / vừa kết nối lại / biết thêm về xe -> tính lại lệnh.
-  useEffect(push, [push, profile, level, connectedKey, car.speedPwm, car.noPwmPin]);
+  useEffect(push, [push, profile, level, connectedKey, car.speedPwm, car.noPwmPin, speedLevels]);
   // Tăng tốc mềm (trang Động cơ) làm ngay trên web, xe không cần biết.
   useEffect(() => controlLoop.setSoftAccel(profile.softAccelMs), [controlLoop, profile.softAccelMs]);
 

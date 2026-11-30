@@ -17,6 +17,7 @@ namespace {
 constexpr uint32_t FAILSAFE_TIMEOUT_MS    = 500;
 constexpr uint32_t TEST_TIMEOUT_MS        = 300;   // web gửi gói TEST mỗi 100 ms khi giữ nút
 constexpr uint32_t TELEMETRY_INTERVAL_MS  = 500;
+constexpr uint32_t PWM_REPORT_MIN_MS      = 50;    // PWM đổi -> gửi telemetry sớm, nhưng không quá 20 lần/giây
 constexpr uint32_t LOG_INTERVAL_MS        = 200;   // giới hạn tần suất log [CMD]
 constexpr uint32_t LED_SLOW_MS            = 500;   // chờ kết nối
 constexpr uint32_t LED_FAST_MS            = 100;   // failsafe
@@ -338,7 +339,8 @@ void WUD_Car::update() {
 
   processTest(now);
 
-  if (_data.connected && now - _lastTelemetryMs >= TELEMETRY_INTERVAL_MS) {
+  uint32_t sinceTelemetry = now - _lastTelemetryMs;
+  if (_data.connected && (sinceTelemetry >= TELEMETRY_INTERVAL_MS || (_pwmDirty && sinceTelemetry >= PWM_REPORT_MIN_MS))) {
     _lastTelemetryMs = now;
     sendTelemetry();
   }
@@ -480,20 +482,42 @@ uint16_t WUD_Car::readBatteryMv() {
   return (uint16_t)(analogReadMilliVolts(_batPin) * _batRatio);
 }
 
+void WUD_Car::reportPwm(int fl, int fr, int bl, int br) {
+  const int v[4] = {fl, fr, bl, br};
+  for (int i = 0; i < 4; i++) {
+    int16_t c = (int16_t)(v[i] > 255 ? 255 : (v[i] < -255 ? -255 : v[i]));
+    if (c != _pwm[i] || !_pwmReported) _pwmDirty = true;
+    _pwm[i] = c;
+  }
+  _pwmReported = true;
+}
+
 void WUD_Car::sendTelemetry() {
   if (!_telemetryChar && !_serial) return;
   uint16_t mv = readBatteryMv();
-  uint8_t buf[WUD_TELEMETRY_PACKET_LEN] = {
+  uint8_t buf[WUD_TELEMETRY_PWM_LEN] = {
       (uint8_t)(mv & 0xFF),
       (uint8_t)(mv >> 8),
-      (uint8_t)((_data.failsafe ? WUD_TELEMETRY_FAILSAFE : 0) | WUD_TELEMETRY_SPEED_PWM),
+      (uint8_t)((_data.failsafe ? WUD_TELEMETRY_FAILSAFE : 0) | WUD_TELEMETRY_SPEED_PWM |
+                (_pwmReported ? WUD_TELEMETRY_PWM_REPORT : 0)),
       _data.seq,
   };
+  uint8_t len = WUD_TELEMETRY_PACKET_LEN;
+  if (_pwmReported) {  // v7: |PWM| từng bánh + byte chiều
+    uint8_t dir = 0;
+    for (int i = 0; i < 4; i++) {
+      buf[4 + i] = (uint8_t)abs(_pwm[i]);
+      if (_pwm[i] < 0) dir |= 1 << i;
+    }
+    buf[8] = dir;
+    len = WUD_TELEMETRY_PWM_LEN;
+  }
+  _pwmDirty = false;
   if (_serial) {
-    wudWriteFrame(*_serial, WUD_FRAME_TELEMETRY, buf, sizeof(buf));
+    wudWriteFrame(*_serial, WUD_FRAME_TELEMETRY, buf, len);
     return;
   }
-  _telemetryChar->setValue(buf, sizeof(buf));
+  _telemetryChar->setValue(buf, len);
   _telemetryChar->notify();
 }
 

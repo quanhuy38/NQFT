@@ -30,6 +30,7 @@ import { CalibrateSubPage } from './settings/subpages/CalibrateSubPage';
 import { ConnectionSubPage } from './settings/subpages/ConnectionSubPage';
 import { ControllerSubPage } from './settings/subpages/ControllerSubPage';
 import { useControlMode } from '../drive/controlMode';
+import { useTestMode } from '../drive/testMode';
 import { MotorSubPage } from './settings/subpages/MotorSubPage';
 import { SpeedSubPage } from './settings/subpages/SpeedSubPage';
 import { StubSubPage } from './settings/subpages/StubSubPage';
@@ -61,7 +62,8 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
   const bt = useBluetooth();
   const profile = c.activeDriveProfile;
   const level = c.driveSettings.activeLevel;
-  const drive = useDriveInput(bt.controlLoop, profile, level, bt.connectionKey, bt.carSpeed);
+  const testMode = useTestMode();
+  const drive = useDriveInput(bt.controlLoop, profile, level, bt.connectionKey, bt.carSpeed, testMode);
   const noPwmPin = Boolean(bt.connectedDevice) && bt.carSpeed.noPwmPin;
 
   const [controlMode, setControlMode] = useControlMode();
@@ -239,6 +241,7 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
             profile={profile}
             onUpdate={c.updateDriveProfile}
             onInvertChange={handleInvertChange}
+            showInvert={testMode}
             onTestStart={handleTestStart}
             onTestEnd={motorTest.stopTest}
           />
@@ -364,14 +367,16 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
               disabledReason={dashboard.cardStates.controller.reason}
               onPress={() => navigateTo('controller')}
             />
-            <SettingsCard
-              title="Tốc độ"
-              subtitle={dashboard.cardStates.speed.reason || 'Chậm, vừa, nhanh'}
-              icon={SlidersHorizontal}
-              disabled={!dashboard.cardStates.speed.enabled}
-              disabledReason={dashboard.cardStates.speed.reason}
-              onPress={() => navigateTo('speed')}
-            />
+            {testMode ? (
+              <SettingsCard
+                title="Tốc độ"
+                subtitle={dashboard.cardStates.speed.reason || 'Chậm, vừa, nhanh'}
+                icon={SlidersHorizontal}
+                disabled={!dashboard.cardStates.speed.enabled}
+                disabledReason={dashboard.cardStates.speed.reason}
+                onPress={() => navigateTo('speed')}
+              />
+            ) : null}
           </View>
 
           {/* Section 02 · Thiết lập robot */}

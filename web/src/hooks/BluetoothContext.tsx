@@ -3,6 +3,7 @@
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
 import type { ControlLoop } from '../control/ControlLoop';
 import { UNKNOWN_CAR, type CarSpeedCaps } from '../control/mapInput';
+import type { WheelId } from '../drive/driveModel';
 import type { CarConfig } from '../protocol/packet';
 import type { LinkKind } from '../transport/LinkTransport';
 import { useCar } from './useCar';
@@ -38,6 +39,11 @@ export interface BluetoothValue {
   sendTest: (wheel: number | null, speed: number) => boolean;
   /** Xe có hiểu mức tốc độ / có chân PWM không (từ telemetry; chưa kết nối = chưa biết). */
   carSpeed: CarSpeedCaps;
+  /**
+   * PWM thật của 4 bánh do code trên xe báo lên (Car.reportPwm), -255..255, âm = quay lùi.
+   * null = chưa kết nối, hoặc xe không báo (firmware cũ / code chưa gọi Car.reportPwm).
+   */
+  carPwm: Record<WheelId, number> | null;
   /** Loại kết nối: BLE (ESP32) hoặc Bluetooth Classic (HC-05, JDY-33...). */
   linkKind: LinkKind;
   /** Đổi loại kết nối (ngắt kết nối hiện tại nếu có). */
@@ -99,6 +105,15 @@ export function BluetoothProvider({ children }: { children: ReactNode }) {
     [state, speedPwm, noPwmPin],
   );
 
+  // Telemetry tới liên tục: chỉ tạo object mới khi giá trị PWM thật sự đổi.
+  const reported = state === 'connected' ? (car.telemetry?.wheelPwm ?? null) : null;
+  const pwmKey = reported ? reported.join(',') : '';
+  const carPwm = useMemo<Record<WheelId, number> | null>(() => {
+    if (!pwmKey) return null;
+    const [fl, fr, rl, rr] = pwmKey.split(',').map(Number);
+    return { fl, fr, rl, rr };
+  }, [pwmKey]);
+
   const value = useMemo<BluetoothValue>(
     () => ({
       devices,
@@ -119,13 +134,14 @@ export function BluetoothProvider({ children }: { children: ReactNode }) {
       saveConfig: car.saveConfig,
       sendTest: car.sendTest,
       carSpeed,
+      carPwm,
       linkKind: car.linkKind,
       setLinkKind: car.setLinkKind,
     }),
     [
       devices, connectedDevice, isScanning, state, error, battery, scan, stopScan, connect,
       car.disconnect, car.controlLoop, car.carConfig, car.configSupported, car.testSupported,
-      car.saveConfig, car.sendTest, carSpeed, car.linkKind, car.setLinkKind,
+      car.saveConfig, car.sendTest, carSpeed, carPwm, car.linkKind, car.setLinkKind,
     ],
   );
 

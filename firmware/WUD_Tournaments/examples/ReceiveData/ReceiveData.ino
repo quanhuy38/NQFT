@@ -4,7 +4,7 @@
 // Mọi dữ liệu nằm trong 1 class: WUD_Data, đọc bằng   const WUD_Data& d = Car.data();
 // Mở Serial Monitor ở 115200 baud để xem.
 //
-// Yêu cầu: thư viện WUD_Tournaments 0.5.0 trở lên, board ESP32.
+// Yêu cầu: thư viện WUD_Tournaments 0.6.0 trở lên, board ESP32.
 //
 // Chọn kiểu Bluetooth ở USE_CLASSIC bên dưới (và chọn giống vậy trên web: Cài đặt -> Kiểu kết nối):
 //   false = BLE có sẵn trong ESP32 (mặc định)
@@ -133,4 +133,8 @@ void loop() {
 
   // TỪ ĐÂY: tự viết phần chạy xe bằng d.x, d.y, d.speedPwm, d.wasPressed(WUD_BIT_CROSS) ...
   // Nhớ dừng động cơ khi d.failsafe = true hoặc d.connected = false.
+  //
+  // Sau khi đặt PWM cho động cơ, báo lại cho web để hiện ở ô FL / FR / RL / RR (-255..255, âm = lùi):
+  //   Car.reportPwm(pwmFL, pwmFR, pwmBL, pwmBR);
+  // Ví dụ này không chạy động cơ nên không gọi -> web hiện "—".
 }

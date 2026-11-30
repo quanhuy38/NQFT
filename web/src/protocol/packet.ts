@@ -5,6 +5,7 @@ import {
   CONTROL_PACKET_LEN,
   CONTROL_SPEED_PACKET_LEN,
   TELEMETRY_PACKET_LEN,
+  TELEMETRY_PWM_PACKET_LEN,
   TEST_PACKET_LEN,
   TEST_STOP,
   TelemetryStatus,
@@ -52,6 +53,11 @@ export interface Telemetry {
   noPwmPin: boolean;
   /** Xe hiểu byte speedPwm (firmware từ 0.3.0). */
   speedPwm: boolean;
+  /**
+   * v7: PWM thật của 4 bánh FL, FR, BL, BR do code trên xe báo, -255..255 (âm = quay lùi).
+   * null = xe không báo (firmware cũ hoặc code chưa gọi Car.reportPwm).
+   */
+  wheelPwm: [number, number, number, number] | null;
 }
 
 export const NEUTRAL_INPUT: ControlInput = { y: 0, x: 0, flags: 0 };
@@ -141,5 +147,12 @@ export function decodeTelemetry(view: DataView): Telemetry | null {
     lastSeq: view.getUint8(3),
     noPwmPin: (status & TelemetryStatus.NoPwmPin) !== 0,
     speedPwm: (status & TelemetryStatus.SpeedPwm) !== 0,
+    wheelPwm:
+      (status & TelemetryStatus.PwmReport) !== 0 && view.byteLength >= TELEMETRY_PWM_PACKET_LEN
+        ? ([0, 1, 2, 3].map((i) => {
+            const v = view.getUint8(4 + i);
+            return (view.getUint8(8) >> i) & 1 ? -v : v;
+          }) as [number, number, number, number])
+        : null,
   };
 }

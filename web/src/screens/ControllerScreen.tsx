@@ -1,9 +1,9 @@
 // Màn hình tay cầm — chuyển từ ControllerScreen của NQFT (juctxy.github.io/NQFT).
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
-import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bluetooth, BookOpen, Circle, Settings, Square, Triangle, X } from 'lucide-react';
-import { carWheelPwm } from '../control/wheelOutput';
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bluetooth, BookOpen, Circle, FlaskConical, Settings, Square, Triangle, X } from 'lucide-react';
 import { DPAD, dpadVector, useControlMode } from '../drive/controlMode';
 import { clampJoystick, normalizeJoystick, type Vec } from '../drive/driveModel';
+import { exitTestMode, useTestMode } from '../drive/testMode';
 import { useController } from '../drive/ControllerContext';
 import { nearbyDeviceName, useBluetooth } from '../hooks/BluetoothContext';
 import { useDriveInput } from '../hooks/useDriveInput';
@@ -11,6 +11,7 @@ import { ButtonBit } from '../protocol/constants';
 import { Pressable, Text, View, shadow, sx, type Style } from '../ui/rn';
 import { BluetoothPicker } from './BluetoothPicker';
 import { SpeedPresetSelector } from './SpeedPresetSelector';
+import { TestCodeDialog } from './TestCodeDialog';
 import logo from '../assets/logo.jpg';
 
 const CANVAS_W = 840;
@@ -168,15 +169,17 @@ function HoldButton({
 export function ControllerScreen({ onOpenInstructions, onOpenSettings }: { onOpenInstructions: () => void; onOpenSettings: () => void }) {
   const { driveSettings, activeDriveProfile: profile, driveSettingsReady, selectSpeedLevel } = useController();
   const bt = useBluetooth();
-  const drive = useDriveInput(bt.controlLoop, profile, driveSettings.activeLevel, bt.connectionKey, bt.carSpeed);
+  const testMode = useTestMode();
+  // Ngoài chế độ TEST: không có mức tốc độ, gói CONTROL không mang byte speedPwm.
+  const drive = useDriveInput(bt.controlLoop, profile, driveSettings.activeLevel, bt.connectionKey, bt.carSpeed, testMode);
+  const [codeVisible, setCodeVisible] = useState(false);
   const noPwmPin = Boolean(bt.connectedDevice) && bt.carSpeed.noPwmPin;
   const [pickerVisible, setPickerVisible] = useState(false);
   const viewport = useViewport();
   const scale = 0.96 * Math.min(viewport.width / CANVAS_W, viewport.height / CANVAS_H);
-  // Tốc độ thực tế: tính từ đúng lệnh đang gửi xuống xe (đã qua tăng tốc mềm, giới hạn tốc độ...).
   const [controlMode] = useControlMode();
-  const sent = useSyncExternalStore(bt.controlLoop.subscribe, bt.controlLoop.getOutput);
-  const wheelPwm = carWheelPwm(profile, sent, noPwmPin);
+  // PWM thật do vi điều khiển trên xe báo lên (Car.reportPwm); null = xe chưa báo.
+  const wheelPwm = bt.carPwm;
 
   const onJoystickChange = (value: Vec) => drive.setJoystick(value);
   const onRotateChange = (value: number) => drive.setRotate(value);
@@ -204,12 +207,27 @@ export function ControllerScreen({ onOpenInstructions, onOpenSettings }: { onOpe
           </View>
 
           <View style={s.levelGroup}>
-            <Text style={s.wheelTypeLabel}>
-              Bánh: {profile.wheelType === 'standard' ? 'Standard' : profile.wheelType === 'omni' ? 'Omni' : 'Mecanum'}
-            </Text>
+            <View style={s.levelHeader}>
+              <Text style={s.wheelTypeLabel}>
+                Bánh: {profile.wheelType === 'standard' ? 'Standard' : profile.wheelType === 'omni' ? 'Omni' : 'Mecanum'}
+              </Text>
+              {testMode ? (
+                <Pressable label="Thoát chế độ TEST" onPress={exitTestMode} style={[s.testChip, s.testChipOn]}>
+                  <FlaskConical color="#fff" size={11} />
+                  <Text style={s.testChipTextOn}>TEST</Text>
+                  <X color="#fff" size={11} />
+                </Pressable>
+              ) : (
+                <Pressable label="Vào chế độ TEST" onPress={() => setCodeVisible(true)} style={s.testChip}>
+                  <FlaskConical color="#06324d" size={11} />
+                  <Text style={s.testChipText}>TEST</Text>
+                </Pressable>
+              )}
+            </View>
             <SpeedPresetSelector
               level={driveSettings.activeLevel}
               wheelPwm={wheelPwm}
+              showLevels={testMode}
               noPwmPin={noPwmPin}
               ready={driveSettingsReady}
               onSelectLevel={selectSpeedLevel}
@@ -307,6 +325,7 @@ export function ControllerScreen({ onOpenInstructions, onOpenSettings }: { onOpe
         onConnect={bt.connect}
         onDisconnect={bt.disconnect}
       />
+      <TestCodeDialog visible={codeVisible} onClose={() => setCodeVisible(false)} />
     </View>
   );
 }
@@ -341,6 +360,20 @@ const s: Record<string, Style> = {
     transform: 'translateX(-16px)',
   },
   wheelTypeLabel: { color: '#334155', fontSize: 11, fontWeight: 700 },
+  levelHeader: { alignItems: 'center', flexDirection: 'row', gap: 8 },
+  testChip: {
+    alignItems: 'center',
+    borderColor: '#06324d',
+    borderRadius: 999,
+    borderWidth: 1,
+    flexDirection: 'row',
+    gap: 3,
+    height: 18,
+    padding: '0 7px',
+  },
+  testChipOn: { backgroundColor: '#f47518', borderColor: '#f47518' },
+  testChipText: { color: '#06324d', fontSize: 9, fontWeight: 800 },
+  testChipTextOn: { color: '#fff', fontSize: 9, fontWeight: 800 },
   rightTopStack: { alignItems: 'stretch', gap: 6 },
   bluetoothButton: {
     alignItems: 'center',

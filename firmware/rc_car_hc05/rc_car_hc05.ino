@@ -1,5 +1,5 @@
 // rc_car_hc05 — xe RC Arduino Uno / Nano + module Bluetooth Classic (HC-05, HC-06, JDY-33)
-// điều khiển bằng web gamepad NQFT (giao thức v6, đóng khung serial — xem docs/protocol.md).
+// điều khiển bằng web gamepad NQFT (giao thức v7, đóng khung serial — xem docs/protocol.md).
 // Không cần thư viện ngoài: chỉ SoftwareSerial + EEPROM có sẵn.
 //
 // Trên web: Cài đặt -> Kiểu kết nối -> Bluetooth Classic. Ghép đôi (pair) module trong cài đặt
@@ -7,7 +7,9 @@
 // Chạy trên Chrome máy tính và Chrome Android bản mới. iPhone không hỗ trợ Bluetooth Classic trên web.
 //
 // Có đủ: lái (STD / MECANUM), mức tốc độ Chậm/Vừa/Nhanh, failsafe 500 ms, 8 nút, telemetry,
-// "Lưu vào xe" (bù công suất, PWM tối thiểu, đảo chiều, ma trận hướng — lưu EEPROM), "KIỂM TRA" từng bánh.
+// "Lưu vào xe" (bù công suất, PWM tối thiểu, đảo chiều, ma trận hướng — lưu EEPROM), "KIỂM TRA" từng bánh,
+// báo PWM thật của 4 bánh lên web (ô FL / FR / RL / RR).
+// Web ngoài chế độ TEST gửi gói 4 byte (không có mức tốc độ) -> xe chạy PWM 255.
 //
 // ---------------- Đấu dây ----------------
 // Module Bluetooth:
@@ -46,16 +48,17 @@ const WheelPins WHEELS[4] = {
 };
 
 // ---------------- Giao thức (đồng bộ với web/src/protocol/constants.ts) ----------------
-const uint8_t PROTOCOL_VERSION = 6;
+const uint8_t PROTOCOL_VERSION = 7;
 const uint8_t CONFIG_LEN = 12, CONFIG_V1_LEN = 8, CONFIG_VERSION = 2;
 const uint8_t BIT_FUNC1 = 1 << 0, BIT_FUNC2 = 1 << 1, BIT_SQUARE = 1 << 2, BIT_CIRCLE = 1 << 3;
 const uint8_t BIT_TRIANGLE = 1 << 4, BIT_CROSS = 1 << 5, BIT_TURN_LEFT = 1 << 6, BIT_TURN_RIGHT = 1 << 7;
-const uint8_t TELEMETRY_FAILSAFE = 1 << 0, TELEMETRY_SPEED_PWM = 1 << 2;
+const uint8_t TELEMETRY_FAILSAFE = 1 << 0, TELEMETRY_SPEED_PWM = 1 << 2, TELEMETRY_PWM_REPORT = 1 << 3;
 const uint8_t TEST_STOP = 0xFF;
 
 const unsigned long FAILSAFE_MS = 500;     // không có CONTROL quá 500 ms -> dừng
 const unsigned long LINK_TIMEOUT_MS = 1500; // không nhận frame nào -> coi như mất kết nối
 const unsigned long TELEMETRY_MS = 500;
+const unsigned long PWM_REPORT_MIN_MS = 50;  // PWM đổi -> gửi sớm, tối đa 20 lần/giây
 const unsigned long TEST_TIMEOUT_MS = 300;
 const int EEPROM_ADDR = 0;
 const uint8_t EEPROM_MAGIC = 0x5A;
@@ -79,6 +82,10 @@ uint8_t flags = 0, lastFlags = 0, lastSeq = 0;
 uint8_t speedPwm = 255;
 bool connected = false, failsafe = true;
 unsigned long lastControlMs = 0, lastRxMs = 0, lastTelemetryMs = 0;
+
+// PWM đang xuất ra từng bánh (-255..255, âm = lùi), báo lên web.
+int16_t wheelPwm[4] = {0, 0, 0, 0};
+bool pwmDirty = true;
 
 // Chạy thử 1 bánh.
 uint8_t testWheel = TEST_STOP;
@@ -155,6 +162,12 @@ void setWheel(uint8_t i, int speed, bool raw) {
     if (duty > 0 && duty < cfg.minPwm) duty = cfg.minPwm;
   }
   if (duty > 255) duty = 255;
+  // Báo lên web theo chiều của BÁNH (dương = tiến), không phải chiều dây motor.
+  int16_t reported = (speed == 0 || duty == 0) ? 0 : (speed > 0 ? (int16_t)duty : -(int16_t)duty);
+  if (reported != wheelPwm[i]) {
+    wheelPwm[i] = reported;
+    pwmDirty = true;
+  }
   int s = rev ? -speed : speed;
   if (s == 0 || duty == 0) {
     digitalWrite(w.in1, LOW);
@@ -208,9 +221,15 @@ void onButtons(uint8_t pressed, uint8_t released, uint8_t held) {
 
 // ---------------- Nhận / gửi frame ----------------
 void sendTelemetry() {
-  uint8_t status = (failsafe ? TELEMETRY_FAILSAFE : 0) | TELEMETRY_SPEED_PWM;
-  uint8_t buf[4] = {0, 0, status, lastSeq};  // byte 0-1: pin (mV), 0 = chưa đo
-  wudWriteFrame(bt, WUD_FRAME_TELEMETRY, buf, 4);
+  uint8_t status = (failsafe ? TELEMETRY_FAILSAFE : 0) | TELEMETRY_SPEED_PWM | TELEMETRY_PWM_REPORT;
+  // byte 0-1: pin (mV), 0 = chưa đo; byte 4-7: |PWM| FL FR BL BR; byte 8: bit i = bánh i lùi
+  uint8_t buf[9] = {0, 0, status, lastSeq, 0, 0, 0, 0, 0};
+  for (uint8_t i = 0; i < 4; i++) {
+    buf[4 + i] = (uint8_t)abs(wheelPwm[i]);
+    if (wheelPwm[i] < 0) buf[8] |= 1 << i;
+  }
+  wudWriteFrame(bt, WUD_FRAME_TELEMETRY, buf, 9);
+  pwmDirty = false;
 }
 
 void handleFrame(uint8_t type, const uint8_t* d, uint8_t len) {
@@ -311,7 +330,8 @@ void loop() {
     else drive(joyX, joyY, turn);
   }
 
-  if (connected && now - lastTelemetryMs >= TELEMETRY_MS) {
+  unsigned long sinceTelemetry = now - lastTelemetryMs;
+  if (connected && (sinceTelemetry >= TELEMETRY_MS || (pwmDirty && sinceTelemetry >= PWM_REPORT_MIN_MS))) {
     lastTelemetryMs = now;
     sendTelemetry();
   }

@@ -9,6 +9,7 @@ setName	KEYWORD2
 begin	KEYWORD2
 beginSerial	KEYWORD2
 update	KEYWORD2
+reportPwm	KEYWORD2
 data	KEYWORD2
 name	KEYWORD2
 onConnect	KEYWORD2
