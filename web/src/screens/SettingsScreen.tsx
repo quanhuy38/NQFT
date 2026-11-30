@@ -28,6 +28,8 @@ import { SettingsSubPageScaffold } from './settings/components/SettingsSubPageSc
 import { AdvancedSubPage } from './settings/subpages/AdvancedSubPage';
 import { CalibrateSubPage } from './settings/subpages/CalibrateSubPage';
 import { ConnectionSubPage } from './settings/subpages/ConnectionSubPage';
+import { ControllerSubPage } from './settings/subpages/ControllerSubPage';
+import { useControlMode } from '../drive/controlMode';
 import { MotorSubPage } from './settings/subpages/MotorSubPage';
 import { SpeedSubPage } from './settings/subpages/SpeedSubPage';
 import { StubSubPage } from './settings/subpages/StubSubPage';
@@ -62,6 +64,7 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
   const drive = useDriveInput(bt.controlLoop, profile, level, bt.connectionKey, bt.carSpeed);
   const noPwmPin = Boolean(bt.connectedDevice) && bt.carSpeed.noPwmPin;
 
+  const [controlMode, setControlMode] = useControlMode();
   const isLandscape = useIsLandscape();
   const { standalone } = useInstallApp();
   const [installVisible, setInstallVisible] = useState(false);
@@ -279,16 +282,11 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
         );
         break;
 
-      case 'controllerStub':
+      case 'controller':
         subPageTitle = 'Tay điều khiển';
-        subPageDesc = 'Cấu hình gán phím và độ nhạy của cần điều khiển analog.';
+        subPageDesc = 'Lái bằng joystick hoặc D-pad 4 nút lên / xuống / trái / phải.';
         subPageContent = (
-          <StubSubPage
-            title="Tay điều khiển"
-            subtitle="Tiến, lùi, trái, phải"
-            icon={Gamepad2}
-            details="Tính năng tùy biến layout nút bấm, độ nhạy joystick và deadzone analog đang được hoàn thiện."
-          />
+          <ControllerSubPage mode={controlMode} wheelType={profile.wheelType} onChange={setControlMode} />
         );
         break;
 
@@ -360,11 +358,11 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
           <View style={[s.cardsGrid, isLandscape && s.cardsGridLandscape]}>
             <SettingsCard
               title="Tay điều khiển"
-              subtitle={dashboard.cardStates.controller.reason || 'Tiến, lùi, trái, phải'}
+              subtitle={controlMode === 'dpad' ? 'D-pad lên / xuống / trái / phải' : 'Joystick analog'}
               icon={Gamepad2}
               disabled={!dashboard.cardStates.controller.enabled}
               disabledReason={dashboard.cardStates.controller.reason}
-              onPress={() => navigateTo('controllerStub')}
+              onPress={() => navigateTo('controller')}
             />
             <SettingsCard
               title="Tốc độ"
