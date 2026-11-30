@@ -1,59 +1,33 @@
-# RC Car BLE
+# NQFT - Hệ thống Điều khiển Xe Robot qua Web Bluetooth (PWA)
 
-Điều khiển xe RC dùng ESP32 qua Bluetooth bằng điện thoại.
+## Phần 1: Hướng dẫn Tải và Sử dụng App (Dành cho Thí sinh)
 
-## 📱 Cài app trên điện thoại
+* **Đường dẫn truy cập ứng dụng:** `https://quanhuy38.github.io/NQFT/`
 
-> **Không cần máy tính, không cần cài gì thêm** (trừ iPhone cần Bluefy). Mở link hoặc quét mã QR bằng camera điện thoại:
+### 1. Cài đặt ứng dụng trên iPhone / iPad — iOS (Dùng trình duyệt Bluefy)
 
-<p align="center">
-  <a href="https://quanhuy38.github.io/NQFT/">
-    <img src="https://api.qrserver.com/v1/create-qr-code/?size=220x220&margin=8&data=https%3A%2F%2Fquanhuy38.github.io%2FNQFT%2F" alt="QR mở app RC Car" width="220" height="220">
-  </a>
-</p>
+Trình duyệt **Safari** mặc định trên iOS **không hỗ trợ kết nối Web Bluetooth**, vì vậy cần dùng trình duyệt trung gian **Bluefy** để chạy ứng dụng.
 
-<p align="center">
-  <a href="https://quanhuy38.github.io/NQFT/"><img src="https://img.shields.io/badge/M%E1%BB%9E%20APP-quanhuy38.github.io%2FNQFT-4fc3f7?style=for-the-badge&logo=googlechrome&logoColor=white" alt="Mở app"></a>
-  <a href="https://github.com/quanhuy38/NQFT/releases/latest"><img src="https://img.shields.io/badge/T%E1%BA%A2I%20APK-Android-3DDC84?style=for-the-badge&logo=android&logoColor=white" alt="Tải APK Android"></a>
-  <a href="https://apps.apple.com/app/bluefy-web-ble-browser/id1492822055"><img src="https://img.shields.io/badge/iPhone-c%E1%BA%A7n%20Bluefy-000000?style=for-the-badge&logo=apple&logoColor=white" alt="iPhone dùng Bluefy"></a>
-</p>
+* **Bước 1 — Tải trình duyệt hỗ trợ:** Lên **App Store**, tìm và tải ứng dụng miễn phí **Bluefy – Web BLE Browser**.
+* **Bước 2 — Truy cập ứng dụng:** Đảm bảo có kết nối Internet, mở **Bluefy**, sao chép đường dẫn `https://quanhuy38.github.io/NQFT/` và dán vào thanh địa chỉ để mở giao diện App.
+* **Bước 3 — Lưu phím tắt truy cập nhanh:** Bấm biểu tượng **ngôi sao (☆)** trên thanh công cụ để lưu trang vào mục yêu thích (Bookmark), giúp mở nhanh ứng dụng trong các lần sử dụng tiếp theo.
+* **Video hướng dẫn:** [Hướng dẫn tải và cài đặt App trên iPhone / iPad](https://drive.google.com/file/d/1nbhd5tP_k0fy-E481gTJWltmOsep_mr2/view?usp=sharing)
 
-Link app: **https://quanhuy38.github.io/NQFT/**
+> ⚠️ **Lưu ý quan trọng:** Không thể điều khiển xe khi mở link bằng **Safari** hay trình duyệt tích hợp trong **Zalo, Facebook, Messenger** (do hệ thống chặn kết nối Bluetooth). Bắt buộc sao chép link và mở bằng ứng dụng **Bluefy**.
 
-### 🍎 iPhone / iPad (iOS)
+### 2. Cài đặt ứng dụng trên điện thoại Android (Dùng Google Chrome)
 
-Safari trên iOS **không hỗ trợ Bluetooth cho web**, nên cần mở app bằng trình duyệt **Bluefy**.
+Cài ứng dụng thẳng ra màn hình chính dưới dạng ứng dụng độc lập (PWA) bằng trình duyệt chuẩn của Google.
 
-1. **Tải trình duyệt hỗ trợ:** vào App Store, tìm và tải ứng dụng miễn phí **[Bluefy – Web BLE Browser](https://apps.apple.com/app/bluefy-web-ble-browser/id1492822055)**.
-2. **Mở app:** mở Bluefy, sao chép đường dẫn `https://quanhuy38.github.io/NQFT/` rồi dán vào thanh địa chỉ.
-3. **Lưu để mở nhanh:** bấm biểu tượng **ngôi sao (☆)** trên thanh công cụ để lưu trang vào mục yêu thích (Bookmark). Lần sau mở Bluefy là vào app ngay.
+* **Bước 1 — Mở đúng trình duyệt:** Đảm bảo có kết nối Internet, mở đường dẫn `https://quanhuy38.github.io/NQFT/` bằng **Google Chrome**.
+* **Bước 2 — Cài đặt ra màn hình chính:** Bấm biểu tượng **dấu ba chấm (⋮)** ở góc trên bên phải màn hình → chọn **Cài đặt và tạo lối tắt** → bấm **Cài đặt** (biểu tượng tải xuống). *(Chrome cũng có thể tự hiện nút **Cài đặt ứng dụng**, khi đó bấm vào nút này.)*
+* **Bước 3 — Khởi chạy và sử dụng:** Thoát ra màn hình chính, bấm vào biểu tượng **RC Car** vừa được tạo để sử dụng. Ứng dụng tự động cập nhật và hoạt động ổn định ngay cả khi thiết bị không có kết nối mạng.
+* **Video hướng dẫn:** [Hướng dẫn tải và cài đặt App trên Android](https://drive.google.com/file/d/1DwXwJtCgL8ZiogNgTblMoFQdFF0w47pu/view?usp=sharing)
 
-🎬 Video hướng dẫn: [Cài đặt App trên iPhone / iPad](https://drive.google.com/file/d/1nbhd5tP_k0fy-E481gTJWltmOsep_mr2/view?usp=sharing)
+> ⚠️ **Lưu ý quan trọng:** Tuyệt đối không mở đường dẫn tải App trực tiếp qua trình duyệt tích hợp sẵn của **Zalo, Facebook hay Messenger** để tránh tình trạng bị ẩn mất nút cài đặt.
 
-> ⚠️ **Lưu ý:** không điều khiển được xe khi mở link bằng **Safari** hay trình duyệt có sẵn trong **Zalo, Facebook, Messenger** (các trình duyệt này chặn Bluetooth). Bắt buộc sao chép link và mở bằng **Bluefy**.
+### 3. Quy trình vận hành Offline và Kết nối xe khi thi đấu
 
-### 🤖 Android
-
-Cài app thẳng ra màn hình chính như một ứng dụng riêng (PWA) bằng **Google Chrome**.
-
-**Cách 1 — cài bằng Chrome (khuyên dùng):**
-
-1. **Mở đúng trình duyệt:** mở link app bằng **Google Chrome**.
-2. **Cài ra màn hình chính:** bấm **dấu ba chấm (⋮)** ở góc trên bên phải → chọn **Cài đặt và tạo lối tắt** → bấm **Cài đặt** (biểu tượng tải xuống). Chrome cũng có thể tự mời cài app, khi đó bấm **Cài đặt**.
-3. **Mở app:** thoát ra màn hình chính, bấm biểu tượng **RC Car** vừa được tạo. App tự cập nhật và vẫn chạy được khi điện thoại không có mạng.
-
-🎬 Video hướng dẫn: [Cài đặt App trên Android](https://drive.google.com/file/d/1DwXwJtCgL8ZiogNgTblMoFQdFF0w47pu/view?usp=sharing)
-
-**Cách 2 — file APK:** bấm **Tải APK** ở trên → tải file `.apk` → mở file → cho phép *cài từ nguồn không xác định* → Cài đặt.
-
-> ⚠️ **Lưu ý:** tuyệt đối không mở link tải app bằng trình duyệt có sẵn trong **Zalo, Facebook hay Messenger**: nút cài đặt sẽ bị ẩn và Bluetooth bị chặn. Bấm **BLUETOOTH** trong các trình duyệt đó sẽ hiện hộp thoại hỏi **mở bằng Chrome**.
-
-### 🚗 Kết nối với xe
-
-Sau khi mở app: bật Bluetooth trên điện thoại → bấm **BLUETOOTH** → chọn `RC-Car-XXXX`.
-
-| Trình duyệt | Dùng được |
-|---|---|
-| Chrome / Edge trên Android, Windows, macOS, Linux | ✅ |
-| Bluefy trên iPhone / iPad | ✅ |
-| Safari, Firefox, trình duyệt trong Zalo / Facebook / Messenger | ❌ |
+* **Chế độ Offline:** Chỉ cần truy cập đường dẫn thành công **1 lần duy nhất** khi có mạng để điện thoại lưu bộ nhớ đệm. Khi thi đấu ở nơi không có Wi-Fi/4G, thí sinh chỉ cần bật **Bluetooth** và mở lại app từ màn hình chính (Android) hoặc từ Bookmark trong Bluefy (iOS). *(Lưu ý: Không xóa cache/dữ liệu duyệt web sau khi tải).*
+* **Ghép nối với xe:** Bật nguồn xe robot -> Bấm biểu tượng **Bluetooth** trên góc ứng dụng -> Cấp quyền Bluetooth -> Chọn tên thiết bị ESP32 của đội mình để điều khiển.
+* **Cập nhật phiên bản mới:** Khi có bản cập nhật, thí sinh mở lại ứng dụng lúc có mạng, sau đó tắt hẳn app và mở lại 1 lần nữa để áp dụng phiên bản mới nhất.
