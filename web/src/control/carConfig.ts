@@ -11,7 +11,7 @@ const signs = (row: Record<(typeof WHEEL_IDS)[number], number>): WheelSigns =>
  * - invertMask  = công tắc "Đảo chiều" từng động cơ
  * - turnSpeed   = 100 %: nút QUẸO xoay bằng đúng PWM của mức tốc độ đang chọn
  * - matrix      = "Ma trận hướng"; customMatrix = người dùng đã sửa ma trận.
- *   Chưa sửa thì xe dùng công thức có sẵn theo loại xe trong code (setDriveType).
+ *   Chưa sửa thì xe dùng công thức có sẵn theo loại xe trong code của xe.
  * Thứ tự bánh FL, FR, BL, BR (web gọi bánh sau là rl/rr).
  */
 export function configFromProfile(profile: DriveProfile, _level?: SpeedLevel): CarConfig {

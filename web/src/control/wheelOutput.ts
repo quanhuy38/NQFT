@@ -9,9 +9,10 @@ const clamp100 = (v: number) => Math.max(-100, Math.min(100, Math.trunc(v)));
 
 /**
  * PWM thực tế từng động cơ nhận, tính từ ĐÚNG gói CONTROL đang gửi (đã qua tăng tốc mềm),
- * theo cùng công thức số nguyên của firmware:
- *   WUD_Car::drive()   -> trộn x, y, xoay theo ma trận, chia đều nếu vượt 100
- *   WUD_Wheel::apply() -> duty = |tốc độ| × speedPwm × bù / 10000, nâng lên PWM tối thiểu, đảo chiều.
+ * theo công thức tham chiếu (sketch firmware/rc_car_hc05 dùng đúng công thức này; thư viện
+ * WUD_Tournaments từ 0.5.0 chỉ nhận dữ liệu, code lái xe do người dùng tự viết nên có thể khác):
+ *   drive()  -> trộn x, y, xoay theo ma trận, chia đều nếu vượt 100
+ *   PWM      -> duty = |tốc độ| × speedPwm × bù / 10000, nâng lên PWM tối thiểu, đảo chiều.
  * Xe cũ (gói 4 byte, không có speedPwm) chạy với PWM tối đa 255.
  * Xe chưa khai báo chân PWM chỉ bật/tắt động cơ -> bánh nào chạy là 255.
  */
