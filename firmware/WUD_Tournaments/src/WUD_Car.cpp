@@ -21,6 +21,8 @@ constexpr uint32_t TELEMETRY_INTERVAL_MS = 500;
 constexpr uint32_t LOG_INTERVAL_MS       = 200;  // giới hạn tần suất log [CMD]
 constexpr uint32_t LED_SLOW_MS           = 500;  // chờ kết nối
 constexpr uint32_t LED_FAST_MS           = 100;  // failsafe
+// Bluetooth Classic không báo kết nối/ngắt như BLE: coi là "đã kết nối" khi còn nhận frame.
+constexpr uint32_t SERIAL_LINK_TIMEOUT_MS = 1500;
 
 // Thông số kết nối (đơn vị 1.25 ms; timeout đơn vị 10 ms).
 constexpr uint16_t CONN_MIN_INTERVAL = 6;    // 7.5 ms
@@ -206,9 +208,9 @@ bool WUD_Car::setName(const char* code) {
   return true;
 }
 
-bool WUD_Car::begin(bool debugMode) {
+// Phần chung của begin() và beginSerial(): kiểm tra chân, LED, cấu hình, tên.
+bool WUD_Car::beginCommon(bool debugMode) {
   _debugMode = debugMode;
-  if (_begun) return true;
   if (!checkPwmPins()) return false;
 
   _ledPin = WUD_LED_PIN;
@@ -226,6 +228,23 @@ bool WUD_Car::begin(bool debugMode) {
     snprintf(_name, sizeof(_name), "%s%04X", WUD_DEVICE_NAME_PREFIX,
              (unsigned)((mac >> 32) & 0xFFFF));
   }
+  return true;
+}
+
+bool WUD_Car::beginSerial(HardwareSerial& port, int rxPin, int txPin, uint32_t baud, bool debugMode) {
+  if (_begun) return true;
+  if (!beginCommon(debugMode)) return false;
+  port.begin(baud, SERIAL_8N1, rxPin, txPin);
+  _serial = &port;
+  _begun = true;
+  logf("[BT] Che do Bluetooth Classic (UART RX=%d TX=%d, %lu baud), ten %s (protocol v%d). Cho ket noi...\n",
+       rxPin, txPin, (unsigned long)baud, _name, WUD_PROTOCOL_VERSION);
+  return true;
+}
+
+bool WUD_Car::begin(bool debugMode) {
+  if (_begun) return true;
+  if (!beginCommon(debugMode)) return false;
 
   if (!NimBLEDevice::init(_name)) {
     logf("[BLE] Khong khoi dong duoc BLE\n");
@@ -317,16 +336,17 @@ void WUD_Car::update() {
   _changed = false;
   _pressedEdges = 0;
   _releasedEdges = 0;
+  if (_serial) pollSerial(now);
 
   bool conn = _connectedRaw;
   if (conn && !_connected) {
     _connected = true;
-    logf("[BLE] Da ket noi: %s\n", _name);
+    logf(_serial ? "[BT] Da ket noi (Bluetooth Classic): %s\n" : "[BLE] Da ket noi: %s\n", _name);
     if (_onConnect) _onConnect();
   } else if (!conn && _connected) {
     _connected = false;
     enterFailsafe(WUD_StopReason::Disconnect);
-    logf("[BLE] Mat ket noi, dang phat song lai\n");
+    logf(_serial ? "[BT] Mat ket noi (khong nhan duoc du lieu)\n" : "[BLE] Mat ket noi, dang phat song lai\n");
     if (_onDisconnect) _onDisconnect();
   }
 
@@ -662,7 +682,7 @@ uint16_t WUD_Car::readBatteryMv() {
 }
 
 void WUD_Car::sendTelemetry(uint32_t) {
-  if (!_telemetryChar) return;
+  if (!_telemetryChar && !_serial) return;
   uint16_t mv = readBatteryMv();
   uint8_t buf[WUD_TELEMETRY_PACKET_LEN] = {
       (uint8_t)(mv & 0xFF),
@@ -671,8 +691,59 @@ void WUD_Car::sendTelemetry(uint32_t) {
                 WUD_TELEMETRY_SPEED_PWM),
       _sig.seq,
   };
+  if (_serial) {
+    wudWriteFrame(*_serial, WUD_FRAME_TELEMETRY, buf, sizeof(buf));
+    return;
+  }
   _telemetryChar->setValue(buf, sizeof(buf));
   _telemetryChar->notify();
+}
+
+// ----------------------------------------------------------------------------
+// Bluetooth Classic (beginSerial): đọc frame từ UART, đưa vào cùng đường xử lý với BLE.
+
+void WUD_Car::pollSerial(uint32_t now) {
+  // Giới hạn mỗi vòng để loop() không bị kẹt nếu có nhiều byte rác.
+  for (int n = 0; n < 128 && _serial->available() > 0; n++) {
+    if (_parser.feed((uint8_t)_serial->read())) {
+      _lastRxMs = now;
+      _connectedRaw = true;
+      handleFrame(_parser.type(), _parser.payload(), _parser.length());
+    }
+  }
+  if (_connectedRaw && now - _lastRxMs > SERIAL_LINK_TIMEOUT_MS) _connectedRaw = false;
+}
+
+void WUD_Car::handleFrame(uint8_t type, const uint8_t* d, uint8_t len) {
+  switch (type) {
+    case WUD_FRAME_CONTROL:
+      _bleControl(d, len);
+      break;
+    case WUD_FRAME_CONFIG:
+      _bleConfig(d, len);
+      processConfig();  // áp dụng ngay để lần CONFIG_READ ngay sau trả giá trị mới
+      break;
+    case WUD_FRAME_CONFIG_READ: {
+      uint8_t out[WUD_CONFIG_PACKET_LEN];
+      encodeConfig(_cfg, out);
+      wudWriteFrame(*_serial, WUD_FRAME_CONFIG, out, sizeof(out));
+      break;
+    }
+    case WUD_FRAME_TEST:
+      _bleTest(d, len);
+      break;
+    case WUD_FRAME_HELLO: {
+      uint8_t out[2 + sizeof(_name)];
+      out[0] = WUD_PROTOCOL_VERSION;
+      out[1] = WUD_HELLO_CAP_CONFIG | WUD_HELLO_CAP_TEST;
+      uint8_t n = (uint8_t)strnlen(_name, sizeof(_name));
+      memcpy(out + 2, _name, n);
+      wudWriteFrame(*_serial, WUD_FRAME_HELLO, out, (uint8_t)(2 + n));
+      break;
+    }
+    default:
+      break;
+  }
 }
 
 void WUD_Car::updateLed(uint32_t now) {

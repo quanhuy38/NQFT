@@ -1,7 +1,8 @@
 // Màn hình tay cầm — chuyển từ ControllerScreen của NQFT (juctxy.github.io/NQFT).
-import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bluetooth, BookOpen, Circle, Settings, Square, Triangle, X } from 'lucide-react';
-import { clampJoystick, mixDrive, normalizeJoystick, type Vec } from '../drive/driveModel';
+import { carWheelPwm } from '../control/wheelOutput';
+import { clampJoystick, normalizeJoystick, type Vec } from '../drive/driveModel';
 import { useController } from '../drive/ControllerContext';
 import { nearbyDeviceName, useBluetooth } from '../hooks/BluetoothContext';
 import { useDriveInput } from '../hooks/useDriveInput';
@@ -57,7 +58,7 @@ function Joystick({ wheelType, onChange }: { wheelType: string; onChange: (v: Ve
     <View
       role="slider"
       aria-label="Cần điều khiển analog 360 độ"
-      title={wheelType === 'standard' ? 'Lên xuống để tiến lùi, trái phải để quay tại chỗ' : 'Điều khiển xe di chuyển liên tục theo mọi hướng'}
+      title={wheelType === 'standard' ? 'Lên xuống để tiến lùi, trái phải để quay tại chỗ' : '8 hướng: lên, xuống, trái, phải và 4 hướng chéo'}
       style={s.joystick}
       className="rn-touch"
       onPointerDown={down}
@@ -132,32 +133,15 @@ export function ControllerScreen({ onOpenInstructions, onOpenSettings }: { onOpe
   const bt = useBluetooth();
   const drive = useDriveInput(bt.controlLoop, profile, driveSettings.activeLevel, bt.connectionKey, bt.carSpeed);
   const noPwmPin = Boolean(bt.connectedDevice) && bt.carSpeed.noPwmPin;
-  const [joystick, setJoystick] = useState<Vec>({ x: 0, y: 0 });
-  const [rotate, setRotate] = useState(0);
   const [pickerVisible, setPickerVisible] = useState(false);
   const viewport = useViewport();
   const scale = 0.96 * Math.min(viewport.width / CANVAS_W, viewport.height / CANVAS_H);
-  const wheelPwm = mixDrive(profile, driveSettings.activeLevel, joystick, rotate, noPwmPin);
+  // Tốc độ thực tế: tính từ đúng lệnh đang gửi xuống xe (đã qua tăng tốc mềm, giới hạn tốc độ...).
+  const sent = useSyncExternalStore(bt.controlLoop.subscribe, bt.controlLoop.getOutput);
+  const wheelPwm = carWheelPwm(profile, sent, noPwmPin);
 
-  const onJoystickChange = (value: Vec) => {
-    setJoystick(value);
-    drive.setJoystick(value);
-  };
-  const onRotateChange = (value: number) => {
-    setRotate(value);
-    drive.setRotate(value);
-  };
-
-  useEffect(() => {
-    const resetReadout = () => {
-      if (document.hidden) {
-        setJoystick({ x: 0, y: 0 });
-        setRotate(0);
-      }
-    };
-    document.addEventListener('visibilitychange', resetReadout);
-    return () => document.removeEventListener('visibilitychange', resetReadout);
-  }, []);
+  const onJoystickChange = (value: Vec) => drive.setJoystick(value);
+  const onRotateChange = (value: number) => drive.setRotate(value);
 
   const openPicker = useCallback(() => {
     setPickerVisible(true);
@@ -270,6 +254,7 @@ export function ControllerScreen({ onOpenInstructions, onOpenSettings }: { onOpe
 
       <BluetoothPicker
         visible={pickerVisible}
+        linkKind={bt.linkKind}
         devices={bt.devices}
         isScanning={bt.isScanning}
         isConnecting={bt.isConnecting}

@@ -168,15 +168,28 @@ export function applyMotorLimits(values: Record<WheelId, number>, profile: Drive
   ) as Record<WheelId, number>;
 }
 
-/** PWM từng bánh (dùng cho phần "Chạy thử" trong Settings). */
+/** tan(22,5°): ranh giới giữa hướng thẳng và hướng chéo khi chia joystick thành 8 hướng đều nhau. */
+const DIAGONAL_RATIO = Math.tan(Math.PI / 8);
+
 /**
- * Chỉ giữ HƯỚNG của joystick: kéo dài để thành phần lớn nhất = 1 (đẩy nhẹ hay hết cỡ như nhau).
- * Ví dụ (0.3, 0) -> (1, 0); (0.5, 0.5) -> (1, 1). Ở giữa (đã qua vùng chết) -> (0, 0).
+ * Joystick -> 1 hướng cố định, mỗi trục chỉ còn -1, 0 hoặc 1.
+ * Không phụ thuộc kéo nhẹ hay mạnh, cũng không phụ thuộc góc lệch trong cùng 1 hướng.
+ *
+ * fourWay = true (bánh Standard): 4 hướng lên / xuống / trái / phải, KHÔNG có hướng chéo.
+ *   Trục nào lệch nhiều hơn thì thắng: (0.6, 1) -> (0, 1); (1, 0.6) -> (1, 0).
+ * fourWay = false (Omni / Mecanum): 8 hướng, thêm 4 hướng chéo.
+ *   (0.3, 1) -> (0, 1)   lệch < 22,5° so với trục = đi thẳng
+ *   (0.6, 1) -> (1, 1)   lệch > 22,5° = hướng chéo
+ * Ở giữa (trong vùng chết) -> (0, 0).
  */
-export function joystickDirection(j: Vec): Vec {
-  const m = Math.max(Math.abs(j.x), Math.abs(j.y));
+export function joystickDirection(j: Vec, fourWay = false): Vec {
+  const ax = Math.abs(j.x);
+  const ay = Math.abs(j.y);
+  const m = Math.max(ax, ay);
   if (m === 0) return { x: 0, y: 0 };
-  return { x: j.x / m, y: j.y / m };
+  if (fourWay) return ax > ay ? { x: Math.sign(j.x), y: 0 } : { x: 0, y: Math.sign(j.y) };
+  const snap = (v: number) => (Math.abs(v) / m >= DIAGONAL_RATIO ? Math.sign(v) : 0);
+  return { x: snap(j.x), y: snap(j.y) };
 }
 
 /** PWM của mức tốc độ; xe chưa có chân PWM -> luôn 255. */
@@ -190,7 +203,7 @@ export function levelPwm(level: SpeedLevel, noPwmPin = false): number {
  */
 export function mixDrive(profile: DriveProfile, level: SpeedLevel, joystick: Vec, rotate: number, noPwmPin = false): Record<WheelId, number> {
   const p = normalizeDriveProfile(profile);
-  const d = joystickDirection(normalizeJoystick(joystick.x, joystick.y));
+  const d = joystickDirection(normalizeJoystick(joystick.x, joystick.y), p.wheelType === 'standard');
   const side = p.wheelType === 'standard' ? 0 : d.x;
   const fwd = d.y;
   const turn = p.wheelType === 'standard' ? d.x + rotate : rotate;

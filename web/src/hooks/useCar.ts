@@ -2,10 +2,12 @@ import { useCallback, useEffect, useState, useSyncExternalStore } from 'react';
 import { ControlLoop } from '../control/ControlLoop';
 import type { CarConfig, Telemetry } from '../protocol/packet';
 import { BleTransport } from '../transport/BleTransport';
-import type { Transport } from '../transport/Transport';
+import { LinkTransport, type LinkKind } from '../transport/LinkTransport';
+import { SerialTransport } from '../transport/SerialTransport';
 
-// Một xe / một kết nối cho toàn app.
-const transport: Transport = new BleTransport();
+// Một xe / một kết nối cho toàn app; BLE hoặc Bluetooth Classic tùy Cài đặt.
+const transport = new LinkTransport({ ble: new BleTransport(), classic: new SerialTransport() });
+const setLinkKind = (kind: LinkKind) => transport.setKind(kind);
 const controlLoop = new ControlLoop(transport);
 const sendTest = (wheel: number | null, speed: number) => transport.sendTest(wheel, speed);
 /** Các lần ghi CONFIG chạy lần lượt (Web Bluetooth không cho 2 thao tác cùng lúc trên 1 characteristic). */
@@ -17,6 +19,7 @@ export function useCar() {
     () => transport.getStatus(),
   );
 
+  const linkKind = useSyncExternalStore(transport.onKindChange, transport.getKind);
   const [telemetry, setTelemetry] = useState<Telemetry | null>(null);
 
   useEffect(() => {
@@ -71,6 +74,8 @@ export function useCar() {
     requestDevice: () => transport.requestDevice(),
     connectSelected: () => transport.connectSelected(),
     disconnect: () => transport.disconnect(),
+    linkKind,
+    setLinkKind,
     controlLoop,
     carConfig,
     configSupported: caps.config,

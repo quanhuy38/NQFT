@@ -12,6 +12,8 @@ Car	KEYWORD1
 
 setName	KEYWORD2
 begin	KEYWORD2
+beginSerial	KEYWORD2
+isSerialLink	KEYWORD2
 update	KEYWORD2
 name	KEYWORD2
 isConnected	KEYWORD2

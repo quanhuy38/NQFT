@@ -5,6 +5,7 @@
 #include "WUD_Protocol.h"
 #include "WUD_Button.h"
 #include "WUD_Wheel.h"
+#include "WUD_SerialLink.h"
 
 // Chân LED báo trạng thái, tự chọn (không phải tham số):
 // LED_BUILTIN nếu board có định nghĩa, ngược lại GPIO2 (LED trên đa số ESP32 DevKit).
@@ -63,6 +64,18 @@ public:
   // ra Serial; 0 = không in các dòng đó (log kết nối, failsafe, lỗi vẫn in).
   // Ví dụ: Car.begin();  Car.begin(0);
   bool begin(bool debugMode = true);
+
+  // Thay cho begin(): dùng module Bluetooth Classic (HC-05, HC-06, JDY-33...) nối vào UART,
+  // KHÔNG bật BLE. Trên web chọn Cài đặt -> Kiểu kết nối -> Bluetooth Classic.
+  //   port  : cổng UART nối module, thường Serial2 (Serial để in log qua USB)
+  //   rxPin : chân ESP32 nhận  <- TX của module
+  //   txPin : chân ESP32 gửi   -> RX của module (HC-05 chạy 3.3 V nên nối thẳng được)
+  //   baud  : baud của module, HC-05 / JDY-33 mặc định 9600
+  // Ví dụ: Car.beginSerial(Serial2, 16, 17);   Car.beginSerial(Serial2, 16, 17, 9600, 0);
+  // Tên gửi về web: tên đặt bằng setName() (tên Bluetooth thật do module quyết định, đổi bằng lệnh AT).
+  bool beginSerial(HardwareSerial& port, int rxPin, int txPin, uint32_t baud = 9600, bool debugMode = true);
+  // true nếu đang chạy bằng beginSerial().
+  bool isSerialLink() const { return _serial != nullptr; }
 
   const char* name() const { return _name; }
   bool isConnected() const { return _connected; }
@@ -153,7 +166,7 @@ public:
   // DebugMode đặt trong begin(); true = đang in dữ liệu nhận được.
   bool debugMode() const { return _debugMode; }
 
-  // ----- Nội bộ: gọi từ task BLE, người dùng không gọi -----
+  // ----- Nội bộ: gọi từ task BLE (hoặc update() ở chế độ serial), người dùng không gọi -----
   void _bleConnected(bool on);
   void _bleControl(const uint8_t* data, size_t len);
   void _bleConfig(const uint8_t* data, size_t len);
@@ -175,6 +188,9 @@ private:
   uint16_t readBatteryMv();
   void logf(const char* fmt, ...);
   bool checkPwmPins();
+  bool beginCommon(bool debugMode);
+  void pollSerial(uint32_t now);
+  void handleFrame(uint8_t type, const uint8_t* d, uint8_t len);
 
   // Trạng thái dùng chung giữa task BLE và loop().
   std::atomic<uint32_t> _packet{0};
@@ -215,6 +231,10 @@ private:
   WUD_DriveType _type = WUD_STD;
   WUD_Wheel _wheels[4];
   WUD_Config _cfg;
+
+  HardwareSerial* _serial = nullptr;  // != nullptr: chế độ Bluetooth Classic (beginSerial)
+  WUD_FrameParser _parser;
+  uint32_t _lastRxMs = 0;
 
   NimBLECharacteristic* _telemetryChar = nullptr;
   NimBLECharacteristic* _configChar = nullptr;

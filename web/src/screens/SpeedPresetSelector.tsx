@@ -50,7 +50,7 @@ export function SpeedPresetSelector({
         })}
       </View>
       )}
-      <View role="group" aria-label="PWM lệnh tính cho từng bánh" style={s.readouts}>
+      <View role="group" aria-label="PWM thực tế từng động cơ" style={s.readouts}>
         {WHEEL_IDS.map((wheel) => (
           <View key={wheel} style={s.readout}>
             <Text style={s.wheelLabel}>{wheel.toUpperCase()}:</Text>

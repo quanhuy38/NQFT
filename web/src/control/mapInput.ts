@@ -29,7 +29,8 @@ export const UNKNOWN_CAR: CarSpeedCaps = { speedPwm: false, noPwmPin: false };
 
 /**
  * Chuyển joystick + mức tốc độ thành gói CONTROL (v6).
- * - Joystick chỉ chọn HƯỚNG: đẩy nhẹ hay hết cỡ đều chạy đúng PWM của mức (Chậm 140, Vừa 200, Nhanh 255).
+ * - Joystick chỉ chọn HƯỚNG (x, y = 0 hoặc ±100): Standard 4 hướng (không chéo), Omni/Mecanum 8 hướng.
+ *   Đẩy nhẹ hay hết cỡ, lệch ít hay nhiều, xe đều chạy đúng PWM của mức (Chậm 140, Vừa 200, Nhanh 255).
  * - Oy (y) dương = tiến; Ox (x) dương = phải (standard: rẽ; omni/mecanum: đi ngang).
  * - Xe mới: x, y = hướng (±100) và speedPwm = PWM của mức (bị chặn bởi "Giới hạn tốc độ tối đa").
  *   Xe cũ (chưa hiểu speedPwm): quy PWM ra % rồi nhân vào x, y (sai số ≤ 1 PWM).
@@ -37,7 +38,7 @@ export const UNKNOWN_CAR: CarSpeedCaps = { speedPwm: false, noPwmPin: false };
  * - flags = các nút đang giữ (bit 0..5) + nút quẹo trái/phải (bit 6/7, chỉ omni/mecanum).
  */
 export function mapDrive(profile: DriveProfile, level: SpeedLevel, input: DriveInput, car: CarSpeedCaps = UNKNOWN_CAR): ControlInput {
-  const d = joystickDirection(normalizeJoystick(input.joystick.x, input.joystick.y));
+  const d = joystickDirection(normalizeJoystick(input.joystick.x, input.joystick.y), profile.wheelType === 'standard');
   const pwm = Math.min(levelPwm(level, car.noPwmPin), profile.maxLimit);
   const standard = profile.wheelType === 'standard';
   let flags = input.buttons & BUTTON_MASK;

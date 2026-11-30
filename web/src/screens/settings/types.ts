@@ -5,7 +5,8 @@ export type SubPageId =
   | 'calibrate'
   | 'controllerStub'
   | 'hardwareStub'
-  | 'advanced';
+  | 'advanced'
+  | 'connection';
 
 /**
  * Status chip kinds:

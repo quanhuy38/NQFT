@@ -4,6 +4,7 @@ import { createContext, useCallback, useContext, useMemo, useRef, useState, type
 import type { ControlLoop } from '../control/ControlLoop';
 import { UNKNOWN_CAR, type CarSpeedCaps } from '../control/mapInput';
 import type { CarConfig } from '../protocol/packet';
+import type { LinkKind } from '../transport/LinkTransport';
 import { useCar } from './useCar';
 
 export interface NearbyDevice {
@@ -37,10 +38,14 @@ export interface BluetoothValue {
   sendTest: (wheel: number | null, speed: number) => boolean;
   /** Xe có hiểu mức tốc độ / có chân PWM không (từ telemetry; chưa kết nối = chưa biết). */
   carSpeed: CarSpeedCaps;
+  /** Loại kết nối: BLE (ESP32) hoặc Bluetooth Classic (HC-05, JDY-33...). */
+  linkKind: LinkKind;
+  /** Đổi loại kết nối (ngắt kết nối hiện tại nếu có). */
+  setLinkKind: (kind: LinkKind) => void;
 }
 
 export function nearbyDeviceName(d: NearbyDevice): string {
-  return d.name?.trim() || 'Unnamed BLE device';
+  return d.name?.trim() || 'Unnamed device';
 }
 
 const Ctx = createContext<BluetoothValue | null>(null);
@@ -114,11 +119,13 @@ export function BluetoothProvider({ children }: { children: ReactNode }) {
       saveConfig: car.saveConfig,
       sendTest: car.sendTest,
       carSpeed,
+      linkKind: car.linkKind,
+      setLinkKind: car.setLinkKind,
     }),
     [
       devices, connectedDevice, isScanning, state, error, battery, scan, stopScan, connect,
       car.disconnect, car.controlLoop, car.carConfig, car.configSupported, car.testSupported,
-      car.saveConfig, car.sendTest, carSpeed,
+      car.saveConfig, car.sendTest, carSpeed, car.linkKind, car.setLinkKind,
     ],
   );
 

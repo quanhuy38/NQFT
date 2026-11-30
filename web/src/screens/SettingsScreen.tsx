@@ -3,6 +3,7 @@
 // Không thay đổi logic lái, Bluetooth, firmware hay màn hình điều khiển chính.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  Bluetooth,
   Car,
   Code2,
   Gamepad2,
@@ -26,6 +27,7 @@ import { SettingsRow } from './settings/components/SettingsRow';
 import { SettingsSubPageScaffold } from './settings/components/SettingsSubPageScaffold';
 import { AdvancedSubPage } from './settings/subpages/AdvancedSubPage';
 import { CalibrateSubPage } from './settings/subpages/CalibrateSubPage';
+import { ConnectionSubPage } from './settings/subpages/ConnectionSubPage';
 import { MotorSubPage } from './settings/subpages/MotorSubPage';
 import { SpeedSubPage } from './settings/subpages/SpeedSubPage';
 import { StubSubPage } from './settings/subpages/StubSubPage';
@@ -265,6 +267,18 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
         );
         break;
 
+      case 'connection':
+        subPageTitle = 'Kiểu kết nối';
+        subPageDesc = 'BLE cho ESP32, hoặc Bluetooth Classic cho module HC-05 / JDY-33.';
+        subPageContent = (
+          <ConnectionSubPage
+            linkKind={bt.linkKind}
+            connected={Boolean(bt.connectedDevice)}
+            onChange={bt.setLinkKind}
+          />
+        );
+        break;
+
       case 'controllerStub':
         subPageTitle = 'Tay điều khiển';
         subPageDesc = 'Cấu hình gán phím và độ nhạy của cần điều khiển analog.';
@@ -332,6 +346,15 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
 
       <View ref={dashboardScrollRef} style={s.scrollArea}>
         <View style={[s.dashboardBody, isLandscape && s.dashboardBodyLandscape]}>
+          {/* Section 00 · Kết nối */}
+          <SectionLabel label="00 · Kết nối" />
+          <SettingsRow
+            title="Kiểu kết nối"
+            subtitle={bt.linkKind === 'classic' ? 'Bluetooth Classic (HC-05, JDY-33)' : 'BLE (ESP32)'}
+            icon={Bluetooth}
+            onPress={() => navigateTo('connection')}
+          />
+
           {/* Section 01 · Điều khiển */}
           <SectionLabel label="01 · Điều khiển" />
           <View style={[s.cardsGrid, isLandscape && s.cardsGridLandscape]}>

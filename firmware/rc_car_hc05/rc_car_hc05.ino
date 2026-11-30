@@ -1,0 +1,318 @@
+// rc_car_hc05 — xe RC Arduino Uno / Nano + module Bluetooth Classic (HC-05, HC-06, JDY-33)
+// điều khiển bằng web gamepad NQFT (giao thức v6, đóng khung serial — xem docs/protocol.md).
+// Không cần thư viện ngoài: chỉ SoftwareSerial + EEPROM có sẵn.
+//
+// Trên web: Cài đặt -> Kiểu kết nối -> Bluetooth Classic. Ghép đôi (pair) module trong cài đặt
+// Bluetooth của điện thoại / máy tính trước (mã PIN thường 1234 hoặc 0000), rồi bấm BLUETOOTH -> Scan.
+// Chạy trên Chrome máy tính và Chrome Android bản mới. iPhone không hỗ trợ Bluetooth Classic trên web.
+//
+// Có đủ: lái (STD / MECANUM), mức tốc độ Chậm/Vừa/Nhanh, failsafe 500 ms, 8 nút, telemetry,
+// "Lưu vào xe" (bù công suất, PWM tối thiểu, đảo chiều, ma trận hướng — lưu EEPROM), "KIỂM TRA" từng bánh.
+//
+// ---------------- Đấu dây ----------------
+// Module Bluetooth:
+//   VCC -> 5V      GND -> GND
+//   TX  -> D2      (Uno nhận)
+//   RX  <- D4      QUA CẦU PHÂN ÁP: D4 -- 1kΩ --+-- RX module ; +-- 2kΩ -- GND
+//                  (Uno xuất 5 V, chân RX của HC-05 / JDY-33 chỉ chịu 3.3 V)
+// 2 module L298N:
+//   Bánh   IN1  IN2  PWM(EN)
+//   FL     7    8    5
+//   FR     11   12   6
+//   BL     A0   A1   9
+//   BR     A2   A3   10
+// Rút jumper ENA / ENB trên L298N để chân PWM điều khiển được tốc độ.
+
+#include <SoftwareSerial.h>
+#include <EEPROM.h>
+#include "WUD_SerialLink.h"
+
+// ---------------- Cấu hình (sửa theo xe) ----------------
+const char CAR_NAME[] = "RC-Car-UNO1";  // tên hiện trên web
+const uint8_t BT_RX = 2;                // nối TX của module
+const uint8_t BT_TX = 4;                // nối RX của module (qua cầu phân áp)
+const long BT_BAUD = 9600;              // HC-05 / JDY-33 mặc định 9600
+
+// Loại xe: false = STD (Ox là rẽ), true = MECANUM / OMNI (Ox là đi ngang).
+const bool MECANUM = false;
+
+struct WheelPins { uint8_t in1, in2, en; bool reverse; };
+// reverse = true nếu bánh quay ngược khi xe chạy tiến.
+const WheelPins WHEELS[4] = {
+  {7, 8, 5, false},     // FL
+  {11, 12, 6, true},    // FR
+  {A0, A1, 9, false},   // BL
+  {A2, A3, 10, true},   // BR
+};
+
+// ---------------- Giao thức (đồng bộ với web/src/protocol/constants.ts) ----------------
+const uint8_t PROTOCOL_VERSION = 6;
+const uint8_t CONFIG_LEN = 12, CONFIG_V1_LEN = 8, CONFIG_VERSION = 2;
+const uint8_t BIT_FUNC1 = 1 << 0, BIT_FUNC2 = 1 << 1, BIT_SQUARE = 1 << 2, BIT_CIRCLE = 1 << 3;
+const uint8_t BIT_TRIANGLE = 1 << 4, BIT_CROSS = 1 << 5, BIT_TURN_LEFT = 1 << 6, BIT_TURN_RIGHT = 1 << 7;
+const uint8_t TELEMETRY_FAILSAFE = 1 << 0, TELEMETRY_SPEED_PWM = 1 << 2;
+const uint8_t TEST_STOP = 0xFF;
+
+const unsigned long FAILSAFE_MS = 500;     // không có CONTROL quá 500 ms -> dừng
+const unsigned long LINK_TIMEOUT_MS = 1500; // không nhận frame nào -> coi như mất kết nối
+const unsigned long TELEMETRY_MS = 500;
+const unsigned long TEST_TIMEOUT_MS = 300;
+const int EEPROM_ADDR = 0;
+const uint8_t EEPROM_MAGIC = 0x5A;
+
+SoftwareSerial bt(BT_RX, BT_TX);
+WUD_FrameParser parser;
+
+// Thông số nhận qua "Lưu vào xe" (giống WUD_Config của thư viện ESP32).
+struct Config {
+  uint8_t trim[4];
+  uint8_t minPwm;
+  uint8_t invertMask;
+  uint8_t turnSpeed;
+  bool customMatrix;
+  int8_t matrix[3][4];  // [Tiến, Ngang, Xoay][FL, FR, BL, BR]
+} cfg = {{100, 100, 100, 100}, 0, 0, 100, false, {{0}}};
+
+// Trạng thái tay cầm.
+int8_t joyX = 0, joyY = 0;
+uint8_t flags = 0, lastFlags = 0, lastSeq = 0;
+uint8_t speedPwm = 255;
+bool connected = false, failsafe = true;
+unsigned long lastControlMs = 0, lastRxMs = 0, lastTelemetryMs = 0;
+
+// Chạy thử 1 bánh.
+uint8_t testWheel = TEST_STOP;
+int8_t testSpeed = 0;
+unsigned long lastTestMs = 0;
+
+// ---------------- CONFIG ----------------
+uint8_t packSigns(const int8_t* m) {
+  uint8_t b = 0;
+  for (int i = 0; i < 4; i++) b |= (m[i] > 0 ? 1 : (m[i] < 0 ? 3 : 0)) << (2 * i);
+  return b;
+}
+
+void unpackSigns(uint8_t b, int8_t* m) {
+  for (int i = 0; i < 4; i++) {
+    uint8_t c = (b >> (2 * i)) & 3;
+    m[i] = c == 1 ? 1 : (c == 3 ? -1 : 0);
+  }
+}
+
+void encodeConfig(uint8_t* out) {
+  out[0] = CONFIG_VERSION;
+  for (int i = 0; i < 4; i++) out[1 + i] = cfg.trim[i];
+  out[5] = cfg.minPwm;
+  out[6] = cfg.invertMask;
+  out[7] = cfg.turnSpeed;
+  out[8] = cfg.customMatrix ? 1 : 0;
+  for (int a = 0; a < 3; a++) out[9 + a] = packSigns(cfg.matrix[a]);
+}
+
+bool decodeConfig(const uint8_t* in, uint8_t len) {
+  if (len < CONFIG_V1_LEN) return false;
+  if (in[0] == 2 && len >= CONFIG_LEN) {
+    cfg.customMatrix = in[8] & 1;
+    for (int a = 0; a < 3; a++) unpackSigns(in[9 + a], cfg.matrix[a]);
+  } else if (in[0] == 1) {
+    cfg.customMatrix = false;
+  } else {
+    return false;
+  }
+  for (int i = 0; i < 4; i++) cfg.trim[i] = in[1 + i] > 100 ? 100 : in[1 + i];
+  cfg.minPwm = in[5];
+  cfg.invertMask = in[6] & 0x0F;
+  cfg.turnSpeed = in[7] > 100 ? 100 : in[7];
+  return true;
+}
+
+void loadConfig() {
+  if (EEPROM.read(EEPROM_ADDR) != EEPROM_MAGIC) return;  // chưa từng lưu
+  uint8_t raw[CONFIG_LEN];
+  for (int i = 0; i < CONFIG_LEN; i++) raw[i] = EEPROM.read(EEPROM_ADDR + 1 + i);
+  decodeConfig(raw, CONFIG_LEN);
+}
+
+void saveConfig() {
+  uint8_t raw[CONFIG_LEN];
+  encodeConfig(raw);
+  EEPROM.update(EEPROM_ADDR, EEPROM_MAGIC);
+  for (int i = 0; i < CONFIG_LEN; i++) EEPROM.update(EEPROM_ADDR + 1 + i, raw[i]);
+}
+
+// ---------------- Bánh xe ----------------
+// speed -100..100 (dương = tiến). raw = true: chạy thử (bỏ qua bù / PWM tối thiểu / đảo chiều của CONFIG).
+void setWheel(uint8_t i, int speed, bool raw) {
+  const WheelPins& w = WHEELS[i];
+  speed = constrain(speed, -100, 100);
+  bool rev = w.reverse;
+  long duty;
+  if (raw) {
+    duty = (long)abs(speed) * 255 / 100;
+  } else {
+    if ((cfg.invertMask >> i) & 1) rev = !rev;
+    duty = (long)abs(speed) * speedPwm * cfg.trim[i] / 10000L;
+    if (duty > 0 && duty < cfg.minPwm) duty = cfg.minPwm;
+  }
+  if (duty > 255) duty = 255;
+  int s = rev ? -speed : speed;
+  if (s == 0 || duty == 0) {
+    digitalWrite(w.in1, LOW);
+    digitalWrite(w.in2, LOW);
+    analogWrite(w.en, 0);
+    return;
+  }
+  digitalWrite(w.in1, s > 0 ? HIGH : LOW);
+  digitalWrite(w.in2, s > 0 ? LOW : HIGH);
+  analogWrite(w.en, (int)duty);
+}
+
+void stopAll() {
+  for (uint8_t i = 0; i < 4; i++) setWheel(i, 0, false);
+}
+
+// x = Ox, y = Oy, turn = xoay; mỗi giá trị -100..100. Giống WUD_Car::drive().
+void drive(int x, int y, int turn) {
+  int v[4];
+  if (cfg.customMatrix) {
+    int side = MECANUM ? x : 0;
+    int rot = MECANUM ? turn : x + turn;
+    for (int i = 0; i < 4; i++) v[i] = cfg.matrix[0][i] * y + cfg.matrix[1][i] * side + cfg.matrix[2][i] * rot;
+  } else if (!MECANUM) {
+    v[0] = v[2] = y + x + turn;   // bên trái
+    v[1] = v[3] = y - x - turn;   // bên phải
+  } else {
+    v[0] = y + x + turn;
+    v[1] = y - x - turn;
+    v[2] = y - x + turn;
+    v[3] = y + x - turn;
+  }
+  int peak = 0;
+  for (int i = 0; i < 4; i++) peak = max(peak, abs(v[i]));
+  for (int i = 0; i < 4; i++) {
+    if (peak > 100) v[i] = (long)v[i] * 100 / peak;
+    setWheel(i, v[i], false);
+  }
+}
+
+// ---------------- Nút bấm: viết hành động của bạn ở đây ----------------
+void onButtons(uint8_t pressed, uint8_t released, uint8_t held) {
+  if (pressed & BIT_CROSS) {
+    // TODO: sút banh (chạy 1 lần khi vừa nhấn ✕)
+  }
+  if (held & BIT_TRIANGLE) {
+    // TODO: cản banh (chạy liên tục khi đang giữ △)
+  }
+  (void)released;
+}
+
+// ---------------- Nhận / gửi frame ----------------
+void sendTelemetry() {
+  uint8_t status = (failsafe ? TELEMETRY_FAILSAFE : 0) | TELEMETRY_SPEED_PWM;
+  uint8_t buf[4] = {0, 0, status, lastSeq};  // byte 0-1: pin (mV), 0 = chưa đo
+  wudWriteFrame(bt, WUD_FRAME_TELEMETRY, buf, 4);
+}
+
+void handleFrame(uint8_t type, const uint8_t* d, uint8_t len) {
+  switch (type) {
+    case WUD_FRAME_CONTROL:
+      if (len < 4) return;
+      lastSeq = d[0];
+      joyY = constrain((int8_t)d[1], -100, 100);
+      joyX = constrain((int8_t)d[2], -100, 100);
+      flags = d[3];
+      speedPwm = (len >= 5 && d[4]) ? d[4] : 255;
+      lastControlMs = millis();
+      break;
+    case WUD_FRAME_CONFIG:
+      if (decodeConfig(d, len)) {
+        saveConfig();
+        Serial.println(F("[CFG] Da luu cau hinh tu web"));
+      }
+      break;
+    case WUD_FRAME_CONFIG_READ: {
+      uint8_t out[CONFIG_LEN];
+      encodeConfig(out);
+      wudWriteFrame(bt, WUD_FRAME_CONFIG, out, CONFIG_LEN);
+      break;
+    }
+    case WUD_FRAME_TEST:
+      if (len < 2) return;
+      testWheel = d[0];
+      testSpeed = (int8_t)d[1];
+      lastTestMs = millis();
+      break;
+    case WUD_FRAME_HELLO: {
+      uint8_t out[2 + sizeof(CAR_NAME)];
+      out[0] = PROTOCOL_VERSION;
+      out[1] = WUD_HELLO_CAP_CONFIG | WUD_HELLO_CAP_TEST;
+      uint8_t n = strlen(CAR_NAME);
+      memcpy(out + 2, CAR_NAME, n);
+      wudWriteFrame(bt, WUD_FRAME_HELLO, out, 2 + n);
+      break;
+    }
+  }
+}
+
+void setup() {
+  Serial.begin(115200);
+  for (uint8_t i = 0; i < 4; i++) {
+    pinMode(WHEELS[i].in1, OUTPUT);
+    pinMode(WHEELS[i].in2, OUTPUT);
+    pinMode(WHEELS[i].en, OUTPUT);
+  }
+  stopAll();
+  loadConfig();
+  bt.begin(BT_BAUD);
+  Serial.print(F("[BT] Cho ket noi: "));
+  Serial.println(CAR_NAME);
+}
+
+void loop() {
+  unsigned long now = millis();
+
+  while (bt.available() > 0) {
+    if (parser.feed((uint8_t)bt.read())) {
+      lastRxMs = now;
+      handleFrame(parser.type(), parser.payload(), parser.length());
+    }
+  }
+
+  // Kết nối / mất kết nối (Bluetooth Classic không báo, dựa vào việc còn nhận frame).
+  bool linkUp = lastRxMs != 0 && now - lastRxMs < LINK_TIMEOUT_MS;
+  if (linkUp != connected) {
+    connected = linkUp;
+    Serial.println(connected ? F("[BT] Da ket noi") : F("[BT] Mat ket noi"));
+  }
+
+  // Failsafe: không có CONTROL mới -> thả mọi nút, dừng xe.
+  bool fs = !connected || lastControlMs == 0 || now - lastControlMs > FAILSAFE_MS;
+  if (fs && !failsafe) Serial.println(F("[SAFE] Dung xe"));
+  failsafe = fs;
+  if (failsafe) {
+    joyX = joyY = 0;
+    flags = 0;
+  }
+
+  // Nút: so với vòng trước để biết vừa nhấn / vừa thả.
+  uint8_t pressed = flags & ~lastFlags, released = lastFlags & ~flags;
+  lastFlags = flags;
+  onButtons(pressed, released, flags);
+
+  // Chạy thử 1 bánh (trang Động cơ trên web) có ưu tiên hơn lái.
+  if (testWheel != TEST_STOP && connected && now - lastTestMs <= TEST_TIMEOUT_MS) {
+    for (uint8_t i = 0; i < 4; i++) setWheel(i, i == testWheel ? testSpeed : 0, true);
+  } else {
+    testWheel = TEST_STOP;
+    int turn = 0;
+    if (MECANUM && (flags & BIT_TURN_RIGHT)) turn += cfg.turnSpeed;
+    if (MECANUM && (flags & BIT_TURN_LEFT)) turn -= cfg.turnSpeed;
+    if (failsafe) stopAll();
+    else drive(joyX, joyY, turn);
+  }
+
+  if (connected && now - lastTelemetryMs >= TELEMETRY_MS) {
+    lastTelemetryMs = now;
+    sendTelemetry();
+  }
+}
