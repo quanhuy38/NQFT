@@ -41,7 +41,7 @@ export class ControlLoop {
 
   private publish(next: ControlInput): void {
     const o = this.output;
-    if (o.x === next.x && o.y === next.y && o.flags === next.flags && o.speedPwm === next.speedPwm) return;
+    if (o.x === next.x && o.y === next.y && o.flags === next.flags && o.speedPwm === next.speedPwm && o.dpad === next.dpad) return;
     this.output = next;
     this.listeners.forEach((cb) => cb());
   }

@@ -1,5 +1,5 @@
 // Đồng bộ với firmware/WUD_Tournaments/src/WUD_Protocol.h và docs/protocol.md
-export const PROTOCOL_VERSION = 7;
+export const PROTOCOL_VERSION = 8;
 
 export const SERVICE_UUID = '6e3a0001-8f5c-4b7a-9d2e-3c1f0a7b5e10';
 export const CONTROL_CHAR_UUID = '6e3a0002-8f5c-4b7a-9d2e-3c1f0a7b5e10';
@@ -11,9 +11,16 @@ export const TEST_CHAR_UUID = '6e3a0005-8f5c-4b7a-9d2e-3c1f0a7b5e10';
 
 export const DEVICE_NAME_PREFIX = 'RC-Car-';
 
+/** Gói CONTROL ngắn nhất xe chấp nhận (firmware cũ chỉ đọc 4 byte đầu). */
 export const CONTROL_PACKET_LEN = 4;
 /** v6: thêm byte 4 = PWM của mức tốc độ (Chậm 140 / Vừa 200 / Nhanh 255). */
 export const CONTROL_SPEED_PACKET_LEN = 5;
+/**
+ * v8: web luôn gửi 6 byte [seq, y, x, flags, speedPwm, dpad].
+ * byte 4 = 0: không có mức tốc độ (chế độ thường) -> xe hiểu là 255.
+ * byte 5 = 4 nút D-pad, bit 0..3 = LÊN, XUỐNG, TRÁI, PHẢI.
+ */
+export const CONTROL_FULL_PACKET_LEN = 6;
 export const TELEMETRY_PACKET_LEN = 4;
 /** v7: + 4 byte |PWM| FL, FR, BL, BR + 1 byte chiều (bit 0..3 = bánh đó quay lùi). */
 export const TELEMETRY_PWM_PACKET_LEN = 9;
@@ -43,10 +50,18 @@ export const ButtonBit = {
   Cross: 1 << 5, // ✕ (sút banh)
   TurnLeft: 1 << 6,
   TurnRight: 1 << 7,
+  // v8: 4 nút D-pad, gửi ở byte 5 (bit 0..3). Ở web và trong thư viện đánh số tiếp theo: bit 8..11.
+  Up: 1 << 8,
+  Down: 1 << 9,
+  Left: 1 << 10,
+  Right: 1 << 11,
 } as const;
 export type ButtonBitValue = (typeof ButtonBit)[keyof typeof ButtonBit];
 /** 6 nút người dùng bấm trực tiếp (bit 0..5); bit 6..7 do nút quẹo tạo ra. */
 export const BUTTON_MASK = 0x3f;
+/** Bit 8..11 (ButtonBit.Up..Right) = 4 nút D-pad; dịch phải DPAD_SHIFT ra byte 5 của CONTROL. */
+export const DPAD_MASK = 0xf00;
+export const DPAD_SHIFT = 8;
 
 export const TelemetryStatus = {
   Failsafe: 1 << 0,

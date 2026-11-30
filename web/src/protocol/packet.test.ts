@@ -3,9 +3,9 @@ import { decodeTelemetry, encodeControl } from './packet';
 import { ButtonBit } from './constants';
 
 describe('encodeControl', () => {
-  it('khớp ví dụ trong docs/protocol.md', () => {
-    expect([...encodeControl(1, { y: 50, x: 0, flags: 0 })]).toEqual([0x01, 0x32, 0x00, 0x00]);
-    expect([...encodeControl(2, { y: 0, x: -100, flags: 0 })]).toEqual([0x02, 0x00, 0x9c, 0x00]);
+  it('v8: luôn 6 byte [seq, y, x, flags, speedPwm, dpad]', () => {
+    expect([...encodeControl(1, { y: 50, x: 0, flags: 0 })]).toEqual([0x01, 0x32, 0x00, 0x00, 0x00, 0x00]);
+    expect([...encodeControl(2, { y: 0, x: -100, flags: 0 })]).toEqual([0x02, 0x00, 0x9c, 0x00, 0x00, 0x00]);
   });
 
   it('kẹp giá trị ngoài phạm vi và làm tròn', () => {
@@ -23,10 +23,15 @@ describe('encodeControl', () => {
   });
 });
 
-describe('gói CONTROL v6 (byte speedPwm)', () => {
-  it('có speedPwm -> 5 byte; không có -> 4 byte như cũ', () => {
-    expect([...encodeControl(1, { y: 100, x: 0, flags: 0, speedPwm: 200 })]).toEqual([1, 100, 0, 0, 200]);
-    expect(encodeControl(1, { y: 100, x: 0, flags: 0 })).toHaveLength(4);
+describe('gói CONTROL byte 4 (speedPwm) và byte 5 (dpad)', () => {
+  it('có speedPwm -> byte 4 = PWM; không có (chế độ thường) -> 0', () => {
+    expect([...encodeControl(1, { y: 100, x: 0, flags: 0, speedPwm: 200 })]).toEqual([1, 100, 0, 0, 200, 0]);
+    expect(encodeControl(1, { y: 100, x: 0, flags: 0 })[4]).toBe(0);
+  });
+
+  it('dpad chỉ lấy bit 0..3', () => {
+    expect(encodeControl(1, { y: 0, x: 0, flags: 0, dpad: 0b1001 })[5]).toBe(0b1001);
+    expect(encodeControl(1, { y: 0, x: 0, flags: 0, dpad: 0xff })[5]).toBe(0x0f);
   });
 });
 

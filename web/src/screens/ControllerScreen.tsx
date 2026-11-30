@@ -1,7 +1,7 @@
 // Màn hình tay cầm — chuyển từ ControllerScreen của NQFT (juctxy.github.io/NQFT).
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bluetooth, BookOpen, Circle, FlaskConical, Settings, Square, Triangle, X } from 'lucide-react';
-import { DPAD, dpadVector, useControlMode } from '../drive/controlMode';
+import { useControlMode } from '../drive/controlMode';
 import { clampJoystick, normalizeJoystick, type Vec } from '../drive/driveModel';
 import { useTestMode } from '../drive/testMode';
 import { useController } from '../drive/ControllerContext';
@@ -59,7 +59,7 @@ function Joystick({ wheelType, onChange }: { wheelType: string; onChange: (v: Ve
     <View
       role="slider"
       aria-label="Cần điều khiển analog 360 độ"
-      title={wheelType === 'standard' ? 'Lên xuống để tiến lùi, trái phải để quay tại chỗ' : '8 hướng: lên, xuống, trái, phải và 4 hướng chéo'}
+      title={wheelType === 'standard' ? 'Kéo lên xuống để tiến lùi, trái phải để rẽ; kéo càng xa càng mạnh' : 'Kéo theo hướng muốn đi; kéo càng xa càng mạnh'}
       style={s.joystick}
       className="rn-touch"
       onPointerDown={down}
@@ -80,36 +80,39 @@ function Joystick({ wheelType, onChange }: { wheelType: string; onChange: (v: Ve
 }
 
 /**
- * D-pad 4 nút LÊN / XUỐNG / TRÁI / PHẢI, thay cho joystick (Cài đặt → Tay điều khiển).
- * Gửi y nguyên như joystick kéo hết cỡ: byte y / x của gói CONTROL = 0 hoặc ±100.
- * Giữ 2 nút cùng lúc được (LÊN + PHẢI = chéo với Omni / Mecanum).
+ * D-pad 4 NÚT LÊN / XUỐNG / TRÁI / PHẢI, thay cho joystick (Cài đặt → Tay điều khiển).
+ * Mỗi nút là 1 bit ở byte 5 của gói CONTROL (giống các nút △ ✕ □ ○), không gửi x, y.
+ * Giữ nhiều nút cùng lúc được; xe tự quyết làm gì với từng nút.
  */
-function DPad({ wheelType, onChange }: { wheelType: string; onChange: (v: Vec) => void }) {
-  const mask = useRef(0);
-  const set = (bit: number, on: boolean) => {
-    mask.current = on ? mask.current | bit : mask.current & ~bit;
-    onChange(dpadVector(mask.current));
-  };
-  // Rời màn hình khi đang giữ -> thả hết.
-  const release = useRef(onChange);
-  release.current = onChange;
-  useEffect(() => () => release.current({ x: 0, y: 0 }), []);
+function DPad({ onDown, onUp }: { onDown: (bit: number) => void; onUp: (bit: number) => void }) {
+  // Rời màn hình khi đang giữ -> thả các nút đang giữ.
+  const held = useRef(new Set<number>());
+  const release = useRef(onUp);
+  release.current = onUp;
+  useEffect(() => () => held.current.forEach((bit) => release.current(bit)), []);
   const btn = (bit: number, label: string, style: Style, icon: ReactNode) => (
-    <HoldButton label={label} style={sx(s.dpadButton, style)} pressedStyle={s.dpadPressed} onDown={() => set(bit, true)} onUp={() => set(bit, false)}>
+    <HoldButton
+      label={label}
+      style={sx(s.dpadButton, style)}
+      pressedStyle={s.dpadPressed}
+      onDown={() => {
+        held.current.add(bit);
+        onDown(bit);
+      }}
+      onUp={() => {
+        held.current.delete(bit);
+        onUp(bit);
+      }}
+    >
       {icon}
     </HoldButton>
   );
   return (
-    <View
-      role="group"
-      aria-label="D-pad lên xuống trái phải"
-      title={wheelType === 'standard' ? 'Lên xuống để tiến lùi, trái phải để quay tại chỗ' : 'Giữ 2 nút cùng lúc để đi chéo'}
-      style={s.dpad}
-    >
-      {btn(DPAD.Up, 'LÊN', s.dpadUp, <ArrowUp color="#fff" size={30} strokeWidth={2.6} />)}
-      {btn(DPAD.Down, 'XUỐNG', s.dpadDown, <ArrowDown color="#fff" size={30} strokeWidth={2.6} />)}
-      {btn(DPAD.Left, 'TRÁI', s.dpadLeft, <ArrowLeft color="#fff" size={30} strokeWidth={2.6} />)}
-      {btn(DPAD.Right, 'PHẢI', s.dpadRight, <ArrowRight color="#fff" size={30} strokeWidth={2.6} />)}
+    <View role="group" aria-label="D-pad lên xuống trái phải" style={s.dpad}>
+      {btn(ButtonBit.Up, 'LÊN', s.dpadUp, <ArrowUp color="#fff" size={30} strokeWidth={2.6} />)}
+      {btn(ButtonBit.Down, 'XUỐNG', s.dpadDown, <ArrowDown color="#fff" size={30} strokeWidth={2.6} />)}
+      {btn(ButtonBit.Left, 'TRÁI', s.dpadLeft, <ArrowLeft color="#fff" size={30} strokeWidth={2.6} />)}
+      {btn(ButtonBit.Right, 'PHẢI', s.dpadRight, <ArrowRight color="#fff" size={30} strokeWidth={2.6} />)}
       <View style={[s.dpadCenter, { pointerEvents: 'none' }]} />
     </View>
   );
@@ -261,7 +264,7 @@ export function ControllerScreen({ onOpenInstructions, onOpenSettings }: { onOpe
           <View style={[s.gamepadBridge, { pointerEvents: 'none' }]} />
           <View style={s.gripCircle}>
             {controlMode === 'dpad' ? (
-              <DPad wheelType={profile.wheelType} onChange={onJoystickChange} />
+              <DPad onDown={(bit) => drive.pressButton(bit)} onUp={(bit) => drive.releaseButton(bit)} />
             ) : (
               <Joystick wheelType={profile.wheelType} onChange={onJoystickChange} />
             )}

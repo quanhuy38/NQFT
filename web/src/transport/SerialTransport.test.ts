@@ -60,7 +60,7 @@ describe('SerialTransport (Bluetooth Classic)', () => {
     expect(t.send(encodeControl(7, { x: 0, y: 100, flags: 0x20, speedPwm: 200 }))).toBe(true);
     const cfg = await t.readConfig();
     expect(cfg).toMatchObject({ trim: [90, 100, 100, 100], minPwm: 35, invertMask: 1 });
-    expect(fake.received.find((f) => f.type === FrameType.Control)?.payload).toEqual([7, 100, 0, 0x20, 200]);
+    expect(fake.received.find((f) => f.type === FrameType.Control)?.payload).toEqual([7, 100, 0, 0x20, 200, 0]);
 
     const telem: number[] = [];
     t.onTelemetry((x) => telem.push(x.lastSeq));

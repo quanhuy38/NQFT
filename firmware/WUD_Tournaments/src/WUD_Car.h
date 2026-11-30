@@ -84,7 +84,7 @@ public:
 
 private:
   bool beginCommon(bool debugMode);
-  void applyControl(uint8_t seq, int8_t x, int8_t y, uint8_t flags);
+  void applyControl(uint8_t seq, int8_t x, int8_t y, uint16_t buttons);
   void enterFailsafe(WUD_StopReason reason);
   void processConfig();
   void processTest(uint32_t now);
@@ -105,6 +105,7 @@ private:
   std::atomic<uint32_t> _packetCount{0};
   std::atomic<bool> _hasPacket{false};
   std::atomic<uint8_t> _speedPwm{255};
+  std::atomic<uint8_t> _dpad{0};  // v8: byte 5 của CONTROL
   std::atomic<bool> _connectedRaw{false};
   uint8_t _cfgPending[WUD_CONFIG_PACKET_LEN] = {0};
   size_t _cfgPendingLen = 0;

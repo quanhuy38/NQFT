@@ -1,5 +1,5 @@
 // rc_car_hc05 — xe RC Arduino Uno / Nano + module Bluetooth Classic (HC-05, HC-06, JDY-33)
-// điều khiển bằng web gamepad NQFT (giao thức v7, đóng khung serial — xem docs/protocol.md).
+// điều khiển bằng web gamepad NQFT (giao thức v8, đóng khung serial — xem docs/protocol.md).
 // Không cần thư viện ngoài: chỉ SoftwareSerial + EEPROM có sẵn.
 //
 // Trên web: Cài đặt -> Kiểu kết nối -> Bluetooth Classic. Ghép đôi (pair) module trong cài đặt
@@ -9,6 +9,8 @@
 // Có đủ: lái (STD / MECANUM), mức tốc độ Chậm/Vừa/Nhanh, failsafe 500 ms, 8 nút, telemetry,
 // "Lưu vào xe" (bù công suất, PWM tối thiểu, đảo chiều, ma trận hướng — lưu EEPROM), "KIỂM TRA" từng bánh,
 // báo PWM thật của 4 bánh lên web (ô FL / FR / RL / RR).
+// Joystick gửi độ kéo -100..100 -> chạy nhanh chậm theo độ kéo. D-pad gửi 4 nút (byte 5) -> sketch này
+// coi mỗi nút như kéo joystick hết cỡ theo hướng đó.
 // Web ngoài chế độ TEST gửi gói 4 byte (không có mức tốc độ) -> xe chạy PWM 255.
 //
 // ---------------- Đấu dây ----------------
@@ -48,11 +50,12 @@ const WheelPins WHEELS[4] = {
 };
 
 // ---------------- Giao thức (đồng bộ với web/src/protocol/constants.ts) ----------------
-const uint8_t PROTOCOL_VERSION = 7;
+const uint8_t PROTOCOL_VERSION = 8;
 const uint8_t CONFIG_LEN = 12, CONFIG_V1_LEN = 8, CONFIG_VERSION = 2;
 const uint8_t BIT_FUNC1 = 1 << 0, BIT_FUNC2 = 1 << 1, BIT_SQUARE = 1 << 2, BIT_CIRCLE = 1 << 3;
 const uint8_t BIT_TRIANGLE = 1 << 4, BIT_CROSS = 1 << 5, BIT_TURN_LEFT = 1 << 6, BIT_TURN_RIGHT = 1 << 7;
 const uint8_t TELEMETRY_FAILSAFE = 1 << 0, TELEMETRY_SPEED_PWM = 1 << 2, TELEMETRY_PWM_REPORT = 1 << 3;
+const uint8_t DPAD_UP = 1 << 0, DPAD_DOWN = 1 << 1, DPAD_LEFT = 1 << 2, DPAD_RIGHT = 1 << 3;  // byte 5
 const uint8_t TEST_STOP = 0xFF;
 
 const unsigned long FAILSAFE_MS = 500;     // không có CONTROL quá 500 ms -> dừng
@@ -78,7 +81,7 @@ struct Config {
 
 // Trạng thái tay cầm.
 int8_t joyX = 0, joyY = 0;
-uint8_t flags = 0, lastFlags = 0, lastSeq = 0;
+uint8_t flags = 0, lastFlags = 0, lastSeq = 0, dpad = 0;
 uint8_t speedPwm = 255;
 bool connected = false, failsafe = true;
 unsigned long lastControlMs = 0, lastRxMs = 0, lastTelemetryMs = 0;
@@ -240,7 +243,8 @@ void handleFrame(uint8_t type, const uint8_t* d, uint8_t len) {
       joyY = constrain((int8_t)d[1], -100, 100);
       joyX = constrain((int8_t)d[2], -100, 100);
       flags = d[3];
-      speedPwm = (len >= 5 && d[4]) ? d[4] : 255;
+      speedPwm = (len >= 5 && d[4]) ? d[4] : 255;  // 0 = không có mức (chế độ thường) -> 255
+      dpad = len >= 6 ? (d[5] & 0x0F) : 0;
       lastControlMs = millis();
       break;
     case WUD_FRAME_CONFIG:
@@ -310,6 +314,7 @@ void loop() {
   failsafe = fs;
   if (failsafe) {
     joyX = joyY = 0;
+    dpad = 0;
     flags = 0;
   }
 
@@ -327,7 +332,15 @@ void loop() {
     if (MECANUM && (flags & BIT_TURN_RIGHT)) turn += cfg.turnSpeed;
     if (MECANUM && (flags & BIT_TURN_LEFT)) turn -= cfg.turnSpeed;
     if (failsafe) stopAll();
-    else drive(joyX, joyY, turn);
+    else {
+      // D-pad: mỗi nút = kéo joystick hết cỡ theo hướng đó (nút ngược nhau thì triệt tiêu).
+      int x = joyX, y = joyY;
+      if (dpad) {
+        y = ((dpad & DPAD_UP) ? 100 : 0) - ((dpad & DPAD_DOWN) ? 100 : 0);
+        x = ((dpad & DPAD_RIGHT) ? 100 : 0) - ((dpad & DPAD_LEFT) ? 100 : 0);
+      }
+      drive(x, y, turn);
+    }
   }
 
   unsigned long sinceTelemetry = now - lastTelemetryMs;
