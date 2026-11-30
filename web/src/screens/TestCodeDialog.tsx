@@ -38,7 +38,7 @@ export function TestCodeDialog({ visible, onClose }: { visible: boolean; onClose
             <X color="#06324d" size={20} />
           </Pressable>
         </View>
-        <Text style={s.hint}>Nhập mã để mở đủ tính năng: mức Chậm / Vừa / Nhanh, Đảo chiều từng động cơ.</Text>
+        <Text style={s.hint}>Nhập mã để mở đủ tính năng: mức Chậm / Vừa / Nhanh, Động cơ (Đảo chiều, KIỂM TRA), Kết nối phần cứng, Hiệu chỉnh, Thông số kỹ thuật.</Text>
         <form
           onSubmit={(e) => {
             e.preventDefault();
@@ -82,7 +82,7 @@ const s: Record<string, Style> = {
     justifyContent: 'center',
     left: 0,
     padding: 16,
-    position: 'absolute',
+    position: 'fixed',
     right: 0,
     top: 0,
     zIndex: 50,

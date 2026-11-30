@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   Bluetooth,
   Car,
+  FlaskConical,
   Code2,
   Gamepad2,
   Plug,
@@ -17,7 +18,7 @@ import type { SubPageId } from './settings/types';
 import { useDashboardState } from './settings/useDashboardState';
 import { MOTOR_TEST_SPEED, useMotorTest } from './settings/useMotorTest';
 import { configFromProfile, sameConfig } from '../control/carConfig';
-import { WHEEL_IDS, type WheelId } from '../drive/driveModel';
+import { WHEEL_IDS, type SpeedLevel, type WheelId } from '../drive/driveModel';
 import type { StatusChipKind } from './settings/types';
 import { ConfirmModal } from './settings/components/ConfirmModal';
 import { SectionLabel } from './settings/components/SectionLabel';
@@ -29,8 +30,9 @@ import { AdvancedSubPage } from './settings/subpages/AdvancedSubPage';
 import { CalibrateSubPage } from './settings/subpages/CalibrateSubPage';
 import { ConnectionSubPage } from './settings/subpages/ConnectionSubPage';
 import { ControllerSubPage } from './settings/subpages/ControllerSubPage';
-import { useControlMode } from '../drive/controlMode';
-import { useTestMode } from '../drive/testMode';
+import { useControlMode, type ControlMode } from '../drive/controlMode';
+import { exitTestMode, useTestMode } from '../drive/testMode';
+import { TestCodeDialog } from './TestCodeDialog';
 import { MotorSubPage } from './settings/subpages/MotorSubPage';
 import { SpeedSubPage } from './settings/subpages/SpeedSubPage';
 import { StubSubPage } from './settings/subpages/StubSubPage';
@@ -73,6 +75,21 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
 
   // Navigation stack: null is Dashboard home; string is active SubPageId
   const [activeSubPage, setActiveSubPage] = useState<SubPageId | null>(null);
+
+  // Mục 01 · Điều khiển: chọn trên trang chỉ là NHÁP. Bấm "Xác nhận" (hoặc "Lưu vào xe") mới áp dụng;
+  // bấm "Quay lại" mà chưa xác nhận thì bỏ. Mỗi lần mở trang, nháp lấy lại giá trị đang dùng.
+  const [draftMode, setDraftMode] = useState<ControlMode>(controlMode);
+  const [draftLevel, setDraftLevel] = useState<SpeedLevel>(level);
+  useEffect(() => {
+    setDraftMode(controlMode);
+    setDraftLevel(level);
+    // Chỉ khi đổi trang, không theo giá trị đang dùng (để nháp không bị ghi đè khi đang chọn).
+  }, [activeSubPage]);
+  const isDraftPage = activeSubPage === 'controller' || activeSubPage === 'speed';
+  const commitDraft = () => {
+    if (activeSubPage === 'controller') setControlMode(draftMode);
+    if (activeSubPage === 'speed') c.selectSpeedLevel(draftLevel);
+  };
 
   // Cấu hình muốn lưu xuống xe và trạng thái đồng bộ với ô CONFIG đọc từ xe.
   const desiredConfig = configFromProfile(profile, level);
@@ -143,6 +160,7 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
   // Advanced area first-time confirmation modal
   const hasAcceptedAdvancedWarning = useRef(false);
   const [showAdvancedWarning, setShowAdvancedWarning] = useState(false);
+  const [codeVisible, setCodeVisible] = useState(false);
 
   // Remember dashboard scroll position when navigating to sub-page
   const dashboardScrollRef = useRef<HTMLDivElement>(null);
@@ -215,8 +233,8 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
         subPageDesc = 'PWM cố định cho từng mức: Chậm 140, Vừa 200, Nhanh 255. Joystick chỉ chọn hướng.';
         subPageContent = (
           <SpeedSubPage
-            level={level}
-            onSelectLevel={c.selectSpeedLevel}
+            level={draftLevel}
+            onSelectLevel={setDraftLevel}
             noPwmPin={noPwmPin}
           />
         );
@@ -289,7 +307,7 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
         subPageTitle = 'Tay điều khiển';
         subPageDesc = 'Lái bằng joystick hoặc D-pad 4 nút lên / xuống / trái / phải.';
         subPageContent = (
-          <ControllerSubPage mode={controlMode} wheelType={profile.wheelType} onChange={setControlMode} />
+          <ControllerSubPage mode={draftMode} wheelType={profile.wheelType} onChange={setDraftMode} />
         );
         break;
 
@@ -316,9 +334,20 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
           canUndo={c.canUndoDriveSettings}
           canSave={Boolean(bt.connectedDevice) && !saving}
           onBack={navigateBack}
-          onStop={drive.stop}
           onUndo={c.undoDriveSettings}
-          onSaveToCar={() => void handleSaveToCar()}
+          onSaveToCar={() => {
+            // Lưu vào xe cũng tính là xác nhận: quay lại vẫn giữ thay đổi.
+            if (isDraftPage) commitDraft();
+            void handleSaveToCar();
+          }}
+          onConfirm={
+            isDraftPage
+              ? () => {
+                  commitDraft();
+                  navigateBack();
+                }
+              : undefined
+          }
           onRestoreDefaults={c.restoreDriveSettings}
         >
           {subPageContent}
@@ -341,7 +370,6 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
         battery={dashboard.battery}
         standalone={standalone}
         onOpenInstall={() => setInstallVisible(true)}
-        onStop={drive.stop}
         onClose={handleRequestClose}
       />
 
@@ -390,40 +418,51 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
               disabledReason={dashboard.cardStates.wheelType.reason}
               onPress={() => navigateTo('wheelType')}
             />
-            <SettingsCard
-              title="Kết nối phần cứng"
-              subtitle={dashboard.cardStates.hardware.reason || 'Board và chân kết nối'}
-              icon={Plug}
-              disabled={!dashboard.cardStates.hardware.enabled}
-              disabledReason={dashboard.cardStates.hardware.reason}
-              onPress={() => navigateTo('hardwareStub')}
-            />
-            <SettingsCard
-              title="Động cơ"
-              subtitle={dashboard.cardStates.motor.reason || 'Hướng quay và kiểm tra'}
-              icon={Sliders}
-              disabled={!dashboard.cardStates.motor.enabled}
-              disabledReason={dashboard.cardStates.motor.reason}
-              onPress={() => navigateTo('motor')}
-            />
-            <SettingsCard
-              title="Hiệu chỉnh"
-              subtitle={dashboard.cardStates.calibrate.reason || 'Kiểm tra chuyển động'}
-              icon={Wrench}
-              disabled={!dashboard.cardStates.calibrate.enabled}
-              disabledReason={dashboard.cardStates.calibrate.reason}
-              onPress={() => navigateTo('calibrate')}
-            />
+            {/* Chỉ có trong chế độ TEST */}
+            {testMode ? (
+              <>
+                <SettingsCard
+                  title="Kết nối phần cứng"
+                  subtitle={dashboard.cardStates.hardware.reason || 'Board và chân kết nối'}
+                  icon={Plug}
+                  disabled={!dashboard.cardStates.hardware.enabled}
+                  disabledReason={dashboard.cardStates.hardware.reason}
+                  onPress={() => navigateTo('hardwareStub')}
+                />
+                <SettingsCard
+                  title="Động cơ"
+                  subtitle={dashboard.cardStates.motor.reason || 'Hướng quay và kiểm tra'}
+                  icon={Sliders}
+                  disabled={!dashboard.cardStates.motor.enabled}
+                  disabledReason={dashboard.cardStates.motor.reason}
+                  onPress={() => navigateTo('motor')}
+                />
+                <SettingsCard
+                  title="Hiệu chỉnh"
+                  subtitle={dashboard.cardStates.calibrate.reason || 'Kiểm tra chuyển động'}
+                  icon={Wrench}
+                  disabled={!dashboard.cardStates.calibrate.enabled}
+                  disabledReason={dashboard.cardStates.calibrate.reason}
+                  onPress={() => navigateTo('calibrate')}
+                />
+                <SettingsCard
+                  title="Thông số kỹ thuật"
+                  subtitle="Ma trận, giới hạn tốc độ, bù từng bánh"
+                  icon={Code2}
+                  disabled={!dashboard.cardStates.advanced.enabled}
+                  onPress={handleOpenAdvanced}
+                />
+              </>
+            ) : null}
           </View>
 
-          {/* Section 03 · Nâng cao */}
+          {/* Section 03 · Nâng cao: chỉ còn nút vào / thoát chế độ TEST */}
           <SectionLabel label="03 · Nâng cao" />
           <SettingsRow
-            title="Thông số kỹ thuật"
-            subtitle="Ma trận, giới hạn tốc độ, bù từng bánh"
-            icon={Code2}
-            disabled={!dashboard.cardStates.advanced.enabled}
-            onPress={handleOpenAdvanced}
+            title={testMode ? 'Chế độ TEST: đang bật' : 'Chế độ TEST'}
+            subtitle={testMode ? 'Nhấn để thoát, về chế độ thường' : 'Nhập mã để mở đủ tính năng'}
+            icon={FlaskConical}
+            onPress={() => (testMode ? exitTestMode() : setCodeVisible(true))}
           />
 
           {/* Dev-only status override bar */}
@@ -549,6 +588,8 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
       {installVisible && (
         <InstallAppSheet onClose={() => setInstallVisible(false)} />
       )}
+
+      <TestCodeDialog visible={codeVisible} onClose={() => setCodeVisible(false)} />
     </View>
   );
 }

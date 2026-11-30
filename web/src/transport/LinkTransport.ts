@@ -6,9 +6,19 @@ export type LinkKind = 'ble' | 'classic';
 
 export const LINK_KIND_STORAGE_KEY = '@nqft/link-kind';
 
+/**
+ * Bluetooth Classic (HC-05 / JDY-33) đang phát triển: chưa cho chọn, app luôn dùng BLE.
+ * Mã nguồn SerialTransport vẫn giữ; đổi thành true để bật lại.
+ */
+export const CLASSIC_AVAILABLE = false;
+
+export function isLinkAvailable(kind: LinkKind): boolean {
+  return kind === 'ble' || CLASSIC_AVAILABLE;
+}
+
 export function loadLinkKind(): LinkKind {
   try {
-    return localStorage.getItem(LINK_KIND_STORAGE_KEY) === 'classic' ? 'classic' : 'ble';
+    return localStorage.getItem(LINK_KIND_STORAGE_KEY) === 'classic' && CLASSIC_AVAILABLE ? 'classic' : 'ble';
   } catch {
     return 'ble';
   }
@@ -36,7 +46,7 @@ export class LinkTransport implements Transport {
     private readonly links: Record<LinkKind, Transport>,
     initial: LinkKind = loadLinkKind(),
   ) {
-    this.kind = initial;
+    this.kind = isLinkAvailable(initial) ? initial : 'ble';
     for (const k of ['ble', 'classic'] as const) {
       links[k].onStatusChange((s) => k === this.kind && this.statusListeners.forEach((cb) => cb(s)));
       links[k].onTelemetry((t) => k === this.kind && this.telemetryListeners.forEach((cb) => cb(t)));
@@ -52,7 +62,7 @@ export class LinkTransport implements Transport {
 
   /** Đổi loại kết nối: ngắt kết nối hiện tại (nếu có) rồi chuyển. */
   setKind(kind: LinkKind): void {
-    if (kind === this.kind) return;
+    if (kind === this.kind || !isLinkAvailable(kind)) return;
     if (this.current.getStatus().state !== 'disconnected') this.current.disconnect();
     this.kind = kind;
     saveLinkKind(kind);

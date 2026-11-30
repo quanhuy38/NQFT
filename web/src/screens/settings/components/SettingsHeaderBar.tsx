@@ -1,4 +1,4 @@
-import { Download, Square, X } from 'lucide-react';
+import { Download, X } from 'lucide-react';
 import { theme } from '../theme';
 import type { StatusChipKind } from '../types';
 import { StatusChip } from './StatusChip';
@@ -11,7 +11,6 @@ interface SettingsHeaderBarProps {
   battery: string | null;
   standalone: boolean;
   onOpenInstall: () => void;
-  onStop: () => void;
   onClose: () => void;
 }
 
@@ -22,7 +21,6 @@ export function SettingsHeaderBar({
   battery,
   standalone,
   onOpenInstall,
-  onStop,
   onClose,
 }: SettingsHeaderBarProps) {
   const subtitleLine = `${chipFamily} · Bluetooth LE${battery ? ` · ${battery}` : ''}`;
@@ -52,14 +50,6 @@ export function SettingsHeaderBar({
             </Pressable>
           )}
 
-          <Pressable
-            label="Dừng xe khẩn cấp"
-            onPress={onStop}
-            style={s.stopButton}
-          >
-            <Square color="#fff" size={14} fill="#fff" />
-            <Text style={s.stopText}>DỪNG</Text>
-          </Pressable>
 
           <Pressable
             label="Đóng cài đặt"
@@ -107,14 +97,6 @@ export function SettingsHeaderBar({
             </Pressable>
           )}
 
-          <Pressable
-            label="Dừng xe khẩn cấp"
-            onPress={onStop}
-            style={s.stopButton}
-          >
-            <Square color="#fff" size={14} fill="#fff" />
-            <Text style={s.stopText}>DỪNG</Text>
-          </Pressable>
 
           <Pressable
             label="Đóng cài đặt"
@@ -253,25 +235,6 @@ const s: Record<string, Style> = {
     color: theme.text,
     fontSize: 11,
     fontWeight: 700,
-  },
-  stopButton: {
-    alignItems: 'center',
-    backgroundColor: theme.danger,
-    borderRadius: 8,
-    cursor: 'pointer',
-    flexDirection: 'row',
-    gap: 6,
-    justifyContent: 'center',
-    minHeight: 44,
-    minWidth: 78,
-    paddingLeft: 12,
-    paddingRight: 12,
-  },
-  stopText: {
-    color: '#fff',
-    fontSize: 12,
-    fontWeight: 900,
-    letterSpacing: 0.5,
   },
   closeButton: {
     alignItems: 'center',

@@ -1,5 +1,5 @@
 import { theme } from '../theme';
-import type { LinkKind } from '../../../transport/LinkTransport';
+import { isLinkAvailable, type LinkKind } from '../../../transport/LinkTransport';
 import { isWebBluetoothSupported } from '../../../transport/BleTransport';
 import { isWebSerialSupported } from '../../../transport/SerialTransport';
 import { Pressable, Text, View, type Style } from '../../../ui/rn';
@@ -30,17 +30,22 @@ export function ConnectionSubPage({ linkKind, connected, onChange }: ConnectionS
         <View style={s.options}>
           {OPTIONS.map((o) => {
             const selected = linkKind === o.kind;
+            const available = isLinkAvailable(o.kind);
             return (
               <Pressable
                 key={o.kind}
-                label={`Kiểu kết nối: ${o.name}`}
+                label={available ? `Kiểu kết nối: ${o.name}` : `${o.name}: đang phát triển`}
                 selected={selected}
+                disabled={!available}
                 onPress={() => onChange(o.kind)}
-                style={[s.option, selected && s.optionSelected]}
+                style={[s.option, selected && s.optionSelected, !available && s.optionDisabled]}
               >
-                <Text style={[s.optionName, selected && s.optionNameSelected]}>{o.name}</Text>
+                <View style={s.optionTitleRow}>
+                  <Text style={[s.optionName, selected && s.optionNameSelected]}>{o.name}</Text>
+                  {!available ? <Text style={s.devTag}>ĐANG PHÁT TRIỂN</Text> : null}
+                </View>
                 <Text style={s.optionDetail}>{o.detail}</Text>
-                {!supported[o.kind] ? <Text style={s.optionWarn}>Trình duyệt này chưa hỗ trợ</Text> : null}
+                {available && !supported[o.kind] ? <Text style={s.optionWarn}>Trình duyệt này chưa hỗ trợ</Text> : null}
               </Pressable>
             );
           })}
@@ -89,6 +94,16 @@ const s: Record<string, Style> = {
     padding: '10px 12px',
   },
   optionSelected: { backgroundColor: theme.accentBg, borderColor: theme.accent },
+  optionDisabled: { cursor: 'not-allowed', opacity: 0.6 },
+  optionTitleRow: { alignItems: 'center', flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  devTag: {
+    backgroundColor: 'rgba(245, 158, 11, 0.15)',
+    borderRadius: 999,
+    color: theme.warning,
+    fontSize: 10,
+    fontWeight: 800,
+    padding: '2px 8px',
+  },
   optionName: { color: theme.textMuted, fontSize: 14, fontWeight: 800 },
   optionNameSelected: { color: theme.accent },
   optionDetail: { color: theme.textSubtle, fontSize: 11.5 },
