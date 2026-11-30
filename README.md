@@ -1,6 +1,26 @@
 # NQFT - Hệ thống Điều khiển Xe Robot qua Web Bluetooth (PWA)
 
-## Phần 1: Giới thiệu và Hướng dẫn Clone Code
+## Phần 1: Hướng dẫn Tải và Sử dụng App (Dành cho Thí sinh)
+
+* **Đường dẫn truy cập ứng dụng:** `https://tuannguyen-hello.github.io/NQFT/`
+
+### 1. Cài đặt ứng dụng trên Android & iOS
+
+* **Trên Android (Dùng Google Chrome):**
+  - Đảm bảo có kết nối Internet, mở **Google Chrome** và truy cập đường dẫn `https://tuannguyen-hello.github.io/NQFT/`.
+  - Bấm nút **Cài đặt ứng dụng (Install App)** trên màn hình *(hoặc dấu **3 chấm** góc trên bên phải > **Thêm vào màn hình chính**)* để đưa biểu tượng **NQFT** ra ngoài màn hình chính.
+* **Trên iPhone / iPad — iOS (Dùng trình duyệt Bluefy):**
+  - Lên **App Store**, tải ứng dụng miễn phí **Bluefy – Web BLE Browser** *(Safari và Chrome trên iOS không hỗ trợ Web Bluetooth)*.
+  - Đảm bảo có kết nối Internet, mở **Bluefy**, nhập đường dẫn `https://tuannguyen-hello.github.io/NQFT/` vào thanh địa chỉ phía dưới và truy cập.
+  - Bấm biểu tượng **Ngôi sao (Bookmark)** ở thanh dưới cùng để lưu lại trang điều khiển.
+
+### 2. Quy trình vận hành Offline và Kết nối xe khi thi đấu
+
+* **Chế độ Offline:** Chỉ cần truy cập đường dẫn thành công **1 lần duy nhất** khi có mạng để điện thoại lưu bộ nhớ đệm. Khi thi đấu ở nơi không có Wi-Fi/4G, thí sinh chỉ cần bật **Bluetooth** và mở lại app từ màn hình chính (Android) hoặc từ Bookmark trong Bluefy (iOS). *(Lưu ý: Không xóa cache/dữ liệu duyệt web sau khi tải).*
+* **Ghép nối với xe:** Bật nguồn xe robot -> Bấm biểu tượng **Bluetooth** trên góc ứng dụng -> Cấp quyền Bluetooth -> Chọn tên thiết bị ESP32 của đội mình để điều khiển.
+* **Cập nhật phiên bản mới:** Khi có bản cập nhật, thí sinh mở lại ứng dụng lúc có mạng, sau đó tắt hẳn app và mở lại 1 lần nữa để áp dụng phiên bản mới nhất.
+
+## Phần 2: Giới thiệu và Hướng dẫn Clone Code
 
 ### 1. Giới thiệu tổng quan
 
@@ -44,24 +64,3 @@ git push origin main
 ```
 
 ---
-
-## Phần 2: Hướng dẫn Tải và Sử dụng App (Dành cho Thí sinh)
-
-* **Đường dẫn truy cập ứng dụng:** `https://tuannguyen-hello.github.io/NQFT/`
-
-### 1. Cài đặt ứng dụng trên Android & iOS
-
-* **Trên Android (Dùng Google Chrome):**
-  - Đảm bảo có kết nối Internet, mở **Google Chrome** và truy cập đường dẫn `https://tuannguyen-hello.github.io/NQFT/`.
-  - Bấm nút **Cài đặt ứng dụng (Install App)** trên màn hình *(hoặc dấu **3 chấm** góc trên bên phải > **Thêm vào màn hình chính**)* để đưa biểu tượng **NQFT** ra ngoài màn hình chính.
-* **Trên iPhone / iPad — iOS (Dùng trình duyệt Bluefy):**
-  - Lên **App Store**, tải ứng dụng miễn phí **Bluefy – Web BLE Browser** *(Safari và Chrome trên iOS không hỗ trợ Web Bluetooth)*.
-  - Đảm bảo có kết nối Internet, mở **Bluefy**, nhập đường dẫn `https://tuannguyen-hello.github.io/NQFT/` vào thanh địa chỉ phía dưới và truy cập.
-  - Bấm biểu tượng **Ngôi sao (Bookmark)** ở thanh dưới cùng để lưu lại trang điều khiển.
-
-### 2. Quy trình vận hành Offline và Kết nối xe khi thi đấu
-
-* **Chế độ Offline:** Chỉ cần truy cập đường dẫn thành công **1 lần duy nhất** khi có mạng để điện thoại lưu bộ nhớ đệm. Khi thi đấu ở nơi không có Wi-Fi/4G, thí sinh chỉ cần bật **Bluetooth** và mở lại app từ màn hình chính (Android) hoặc từ Bookmark trong Bluefy (iOS). *(Lưu ý: Không xóa cache/dữ liệu duyệt web sau khi tải).*
-* **Ghép nối với xe:** Bật nguồn xe robot -> Bấm biểu tượng **Bluetooth** trên góc ứng dụng -> Cấp quyền Bluetooth -> Chọn tên thiết bị ESP32 của đội mình để điều khiển.
-* **Cập nhật phiên bản mới:** Khi có bản cập nhật, thí sinh mở lại ứng dụng lúc có mạng, sau đó tắt hẳn app và mở lại 1 lần nữa để áp dụng phiên bản mới nhất.
-
