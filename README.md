@@ -2,16 +2,16 @@
 
 ## Phần 1: Hướng dẫn Tải và Sử dụng App (Dành cho Thí sinh)
 
-* **Đường dẫn truy cập ứng dụng:** `https://tuannguyen-hello.github.io/NQFT/`
+* **Đường dẫn truy cập ứng dụng:** `https://quanhuy38.github.io/NQFT/`
 
 ### 1. Cài đặt ứng dụng trên Android & iOS
 
 * **Trên Android (Dùng Google Chrome):**
-  - Đảm bảo có kết nối Internet, mở **Google Chrome** và truy cập đường dẫn `https://tuannguyen-hello.github.io/NQFT/`.
+  - Đảm bảo có kết nối Internet, mở **Google Chrome** và truy cập đường dẫn `https://quanhuy38.github.io/NQFT/`.
   - Bấm nút **Cài đặt ứng dụng (Install App)** trên màn hình *(hoặc dấu **3 chấm** góc trên bên phải > **Thêm vào màn hình chính**)* để đưa biểu tượng **NQFT** ra ngoài màn hình chính.
 * **Trên iPhone / iPad — iOS (Dùng trình duyệt Bluefy):**
   - Lên **App Store**, tải ứng dụng miễn phí **Bluefy – Web BLE Browser** *(Safari và Chrome trên iOS không hỗ trợ Web Bluetooth)*.
-  - Đảm bảo có kết nối Internet, mở **Bluefy**, nhập đường dẫn `https://tuannguyen-hello.github.io/NQFT/` vào thanh địa chỉ phía dưới và truy cập.
+  - Đảm bảo có kết nối Internet, mở **Bluefy**, nhập đường dẫn `https://quanhuy38.github.io/NQFT/` vào thanh địa chỉ phía dưới và truy cập.
   - Bấm biểu tượng **Ngôi sao (Bookmark)** ở thanh dưới cùng để lưu lại trang điều khiển.
 
 ### 2. Quy trình vận hành Offline và Kết nối xe khi thi đấu
