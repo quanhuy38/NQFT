@@ -67,9 +67,9 @@ const int EEPROM_ADDR = 0;
 const uint8_t EEPROM_MAGIC = 0x5A;
 
 SoftwareSerial bt(BT_RX, BT_TX);
-WUD_FrameParser parser;
+FrameParser parser;
 
-// Thông số nhận qua "Lưu vào xe" (giống WUD_Config của thư viện ESP32).
+// Thông số nhận qua "Lưu vào xe" (giống CarConfig của thư viện ESP32).
 struct Config {
   uint8_t trim[4];
   uint8_t minPwm;
@@ -187,7 +187,7 @@ void stopAll() {
   for (uint8_t i = 0; i < 4; i++) setWheel(i, 0, false);
 }
 
-// x = Ox, y = Oy, turn = xoay; mỗi giá trị -100..100. Giống WUD_Car::drive().
+// x = Ox, y = Oy, turn = xoay; mỗi giá trị -100..100. Giống RcCar::drive().
 void drive(int x, int y, int turn) {
   int v[4];
   if (cfg.customMatrix) {
@@ -231,13 +231,13 @@ void sendTelemetry() {
     buf[4 + i] = (uint8_t)abs(wheelPwm[i]);
     if (wheelPwm[i] < 0) buf[8] |= 1 << i;
   }
-  wudWriteFrame(bt, WUD_FRAME_TELEMETRY, buf, 9);
+  writeFrame(bt, FRAME_TELEMETRY, buf, 9);
   pwmDirty = false;
 }
 
 void handleFrame(uint8_t type, const uint8_t* d, uint8_t len) {
   switch (type) {
-    case WUD_FRAME_CONTROL:
+    case FRAME_CONTROL:
       if (len < 4) return;
       lastSeq = d[0];
       joyY = constrain((int8_t)d[1], -100, 100);
@@ -247,31 +247,31 @@ void handleFrame(uint8_t type, const uint8_t* d, uint8_t len) {
       dpad = len >= 6 ? (d[5] & 0x0F) : 0;
       lastControlMs = millis();
       break;
-    case WUD_FRAME_CONFIG:
+    case FRAME_CONFIG:
       if (decodeConfig(d, len)) {
         saveConfig();
         Serial.println(F("[CFG] Da luu cau hinh tu web"));
       }
       break;
-    case WUD_FRAME_CONFIG_READ: {
+    case FRAME_CONFIG_READ: {
       uint8_t out[CONFIG_LEN];
       encodeConfig(out);
-      wudWriteFrame(bt, WUD_FRAME_CONFIG, out, CONFIG_LEN);
+      writeFrame(bt, FRAME_CONFIG, out, CONFIG_LEN);
       break;
     }
-    case WUD_FRAME_TEST:
+    case FRAME_TEST:
       if (len < 2) return;
       testWheel = d[0];
       testSpeed = (int8_t)d[1];
       lastTestMs = millis();
       break;
-    case WUD_FRAME_HELLO: {
+    case FRAME_HELLO: {
       uint8_t out[2 + sizeof(CAR_NAME)];
       out[0] = PROTOCOL_VERSION;
-      out[1] = WUD_HELLO_CAP_CONFIG | WUD_HELLO_CAP_TEST;
+      out[1] = HELLO_CAP_CONFIG | HELLO_CAP_TEST;
       uint8_t n = strlen(CAR_NAME);
       memcpy(out + 2, CAR_NAME, n);
-      wudWriteFrame(bt, WUD_FRAME_HELLO, out, 2 + n);
+      writeFrame(bt, FRAME_HELLO, out, 2 + n);
       break;
     }
   }

@@ -4,7 +4,7 @@ import { useSyncExternalStore } from 'react';
  * Cách lái trên màn hình tay cầm (giao thức v8):
  *   joystick = cần analog 360°: gửi ĐỘ KÉO ở byte 1 (y) và byte 2 (x) của gói CONTROL, -100..100.
  *   dpad     = 4 NÚT LÊN / XUỐNG / TRÁI / PHẢI: gửi ở byte 5 (bit 0..3), x = y = 0.
- *              Trên web là ButtonBit.Up..Right (bit 8..11); trên xe là WUD_BIT_UP..WUD_BIT_RIGHT.
+ *              Trên web là ButtonBit.Up..Right (bit 8..11); trên xe là BTN_UP..BTN_RIGHT.
  */
 export type ControlMode = 'joystick' | 'dpad';
 

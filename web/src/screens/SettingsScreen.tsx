@@ -18,7 +18,9 @@ import type { SubPageId } from './settings/types';
 import { useDashboardState } from './settings/useDashboardState';
 import { MOTOR_TEST_SPEED, useMotorTest } from './settings/useMotorTest';
 import { configFromProfile, sameConfig } from '../control/carConfig';
-import { WHEEL_IDS, type SpeedLevel, type WheelId } from '../drive/driveModel';
+import { setDriveWheelType, WHEEL_IDS, type DriveProfile, type SpeedLevel, type WheelId, type WheelType } from '../drive/driveModel';
+import type { CarConfig } from '../protocol/packet';
+import type { LinkKind } from '../transport/LinkTransport';
 import type { StatusChipKind } from './settings/types';
 import { ConfirmModal } from './settings/components/ConfirmModal';
 import { SectionLabel } from './settings/components/SectionLabel';
@@ -76,19 +78,35 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
   // Navigation stack: null is Dashboard home; string is active SubPageId
   const [activeSubPage, setActiveSubPage] = useState<SubPageId | null>(null);
 
-  // Mục 01 · Điều khiển: chọn trên trang chỉ là NHÁP. Bấm "Xác nhận" (hoặc "Lưu vào xe") mới áp dụng;
-  // bấm "Quay lại" mà chưa xác nhận thì bỏ. Mỗi lần mở trang, nháp lấy lại giá trị đang dùng.
+  // Trang Kiểu kết nối, Tay điều khiển, Tốc độ, Loại xe: chọn trên trang chỉ là NHÁP.
+  // Bấm "Xác nhận" (hoặc "Lưu vào xe") mới áp dụng; bấm "Quay lại" mà chưa xác nhận thì bỏ.
+  // Mỗi lần mở trang, nháp lấy lại giá trị đang dùng.
   const [draftMode, setDraftMode] = useState<ControlMode>(controlMode);
   const [draftLevel, setDraftLevel] = useState<SpeedLevel>(level);
+  const [draftWheelType, setDraftWheelType] = useState<WheelType>(profile.wheelType);
+  const [draftLink, setDraftLink] = useState<LinkKind>(bt.linkKind);
   useEffect(() => {
     setDraftMode(controlMode);
     setDraftLevel(level);
+    setDraftWheelType(profile.wheelType);
+    setDraftLink(bt.linkKind);
     // Chỉ khi đổi trang, không theo giá trị đang dùng (để nháp không bị ghi đè khi đang chọn).
   }, [activeSubPage]);
-  const isDraftPage = activeSubPage === 'controller' || activeSubPage === 'speed';
-  const commitDraft = () => {
+  const DRAFT_PAGES: SubPageId[] = ['connection', 'controller', 'speed', 'wheelType'];
+  const isDraftPage = activeSubPage !== null && DRAFT_PAGES.includes(activeSubPage);
+  // Hồ sơ đang xem trên trang Loại xe (đổi loại xe đặt lại ma trận hướng theo loại mới).
+  const draftProfile: DriveProfile =
+    draftWheelType === profile.wheelType ? profile : setDriveWheelType(profile, draftWheelType);
+  /** Áp dụng nháp của trang đang mở. Trả về hồ sơ mới nếu hồ sơ lái thay đổi (để Lưu vào xe dùng ngay). */
+  const commitDraft = (): DriveProfile | null => {
     if (activeSubPage === 'controller') setControlMode(draftMode);
     if (activeSubPage === 'speed') c.selectSpeedLevel(draftLevel);
+    if (activeSubPage === 'connection') bt.setLinkKind(draftLink);
+    if (activeSubPage === 'wheelType' && draftProfile !== profile) {
+      c.updateDriveProfile(draftProfile);
+      return draftProfile;
+    }
+    return null;
   };
 
   // Cấu hình muốn lưu xuống xe và trạng thái đồng bộ với ô CONFIG đọc từ xe.
@@ -139,13 +157,14 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
   );
 
   // "Lưu vào xe": ghi ô CONFIG rồi đọc lại để chắc xe đã nhận.
-  const handleSaveToCar = useCallback(async () => {
+  // config: cấu hình cần lưu; mặc định theo hồ sơ hiện tại (trang Loại xe truyền hồ sơ vừa xác nhận).
+  const handleSaveToCar = useCallback(async (config: CarConfig = desiredConfig) => {
     if (!bt.connectedDevice) return window.alert(NEED_CONNECT);
     if (!bt.configSupported) return window.alert(OLD_FIRMWARE);
     setSaving(true);
     try {
-      const back = await bt.saveConfig(desiredConfig);
-      if (!back || !sameConfig(back, desiredConfig)) window.alert(`Xe chưa nhận cấu hình mới.\n\n${OLD_FIRMWARE}`);
+      const back = await bt.saveConfig(config);
+      if (!back || !sameConfig(back, config)) window.alert(`Xe chưa nhận cấu hình mới.\n\n${OLD_FIRMWARE}`);
     } catch (e) {
       window.alert(`Lưu vào xe thất bại: ${e instanceof Error ? e.message : String(e)}`);
     } finally {
@@ -245,8 +264,8 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
         subPageDesc = 'Chọn hệ truyền động và bố trí bánh (Standard, Omni, Mecanum).';
         subPageContent = (
           <WheelTypeSubPage
-            profile={profile}
-            onUpdate={c.updateDriveProfile}
+            profile={draftProfile}
+            onUpdate={(p) => setDraftWheelType(p.wheelType)}
           />
         );
         break;
@@ -296,9 +315,9 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
         subPageDesc = 'BLE cho ESP32, hoặc Bluetooth Classic cho module HC-05 / JDY-33.';
         subPageContent = (
           <ConnectionSubPage
-            linkKind={bt.linkKind}
+            linkKind={draftLink}
             connected={Boolean(bt.connectedDevice)}
-            onChange={bt.setLinkKind}
+            onChange={setDraftLink}
           />
         );
         break;
@@ -337,8 +356,8 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
           onUndo={c.undoDriveSettings}
           onSaveToCar={() => {
             // Lưu vào xe cũng tính là xác nhận: quay lại vẫn giữ thay đổi.
-            if (isDraftPage) commitDraft();
-            void handleSaveToCar();
+            const next = isDraftPage ? commitDraft() : null;
+            void handleSaveToCar(next ? configFromProfile(next, level) : undefined);
           }}
           onConfirm={
             isDraftPage
