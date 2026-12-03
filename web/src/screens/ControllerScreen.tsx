@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bluetooth, BookOpen, Circle, FlaskConical, Settings, Square, Triangle, X } from 'lucide-react';
 import { useControlMode } from '../drive/controlMode';
-import { clampJoystick, normalizeJoystick, type Vec } from '../drive/driveModel';
+import { clampJoystick, type Vec } from '../drive/driveModel';
 import { useTestMode } from '../drive/testMode';
 import { useController } from '../drive/ControllerContext';
 import { nearbyDeviceName, useBluetooth } from '../hooks/BluetoothContext';
@@ -39,7 +39,8 @@ function Joystick({ wheelType, onChange }: { wheelType: string; onChange: (v: Ve
     if (!a) return;
     const o = clampJoystick((clientX - a.left) / a.scale - JOY_CENTER, (clientY - a.top) / a.scale - JOY_CENTER, KNOB_RANGE);
     setPos(o);
-    onChange(normalizeJoystick(o.x / KNOB_RANGE, -o.y / KNOB_RANGE));
+    // Độ kéo thô 0..1 theo bán kính; vùng chết chỉ áp 1 lần trong mapDrive (normalizeJoystick).
+    onChange({ x: o.x / KNOB_RANGE, y: -o.y / KNOB_RANGE });
   };
   const down = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (active.current) return;

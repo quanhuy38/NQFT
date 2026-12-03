@@ -4,7 +4,6 @@ import { theme } from '../theme';
 import {
   clampJoystick,
   mixDrive,
-  normalizeJoystick,
   WHEEL_IDS,
   type DriveProfile,
   type SpeedLevel,
@@ -36,7 +35,8 @@ export function CalibrateSubPage({
     const a = active.current;
     if (!a) return;
     const o = clampJoystick(cx - a.left - 65, cy - a.top - 65, 45);
-    const n = normalizeJoystick(o.x / 45, -o.y / 45);
+    // Độ kéo thô 0..1; vùng chết chỉ áp 1 lần (mapDrive / mixDrive tự chuẩn hóa).
+    const n = { x: o.x / 45, y: -o.y / 45 };
     setKnob(o);
     setJoy(n);
     onControlChange(n);

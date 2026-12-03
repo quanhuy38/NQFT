@@ -59,10 +59,10 @@ export function ControllerSubPage({ mode, onChange }: ControllerSubPageProps) {
                 ['Kéo TRÁI', 'x = −1..−100', 'Car.data().x < 0'],
               ]
             : [
-                ['LÊN', 'bit 0', 'isPressed(WUD_BIT_UP)'],
-                ['XUỐNG', 'bit 1', 'isPressed(WUD_BIT_DOWN)'],
-                ['TRÁI', 'bit 2', 'isPressed(WUD_BIT_LEFT)'],
-                ['PHẢI', 'bit 3', 'isPressed(WUD_BIT_RIGHT)'],
+                ['LÊN', 'bit 0', 'isPressed(BTN_UP)'],
+                ['XUỐNG', 'bit 1', 'isPressed(BTN_DOWN)'],
+                ['TRÁI', 'bit 2', 'isPressed(BTN_LEFT)'],
+                ['PHẢI', 'bit 3', 'isPressed(BTN_RIGHT)'],
               ]
           ).map(([k, v, c]) => (
             <View key={k} style={s.row}>
