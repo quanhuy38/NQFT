@@ -1,5 +1,5 @@
 // Khối dựng giống react-native-web để chép style từ StyleSheet của NQFT gần như nguyên văn.
-import { forwardRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react';
+import { forwardRef, useEffect, useRef, useState, type CSSProperties, type HTMLAttributes, type ReactNode } from 'react';
 
 export type Style = CSSProperties;
 type Styles = Style | false | null | undefined | Styles[];
@@ -51,35 +51,69 @@ type PressableProps = {
   role?: string;
 };
 
-/** Pressable: nút bấm, hỗ trợ style theo trạng thái nhấn và onPressIn/onPressOut (giữ nhiều ngón). */
+/** Pressable: nút bấm, hỗ trợ style theo trạng thái nhấn và onPressIn/onPressOut (giữ nhiều ngón, tương thích iOS/Bluefy). */
 export function Pressable({ style, children, onPress, onPressIn, onPressOut, disabled, label, selected, role }: PressableProps) {
   const [pressed, setPressed] = useState(false);
+  const pressedRef = useRef(false);
+  const lastTouchMs = useRef(0);
+  const onPressOutRef = useRef(onPressOut);
+  onPressOutRef.current = onPressOut;
   const resolved = typeof style === 'function' ? style({ pressed }) : style;
-  const end = () => {
-    if (!pressed) return;
-    setPressed(false);
-    onPressOut?.();
+
+  const begin = () => {
+    if (disabled || pressedRef.current) return;
+    pressedRef.current = true;
+    setPressed(true);
+    onPressIn?.();
   };
+  const end = () => {
+    if (!pressedRef.current) return;
+    pressedRef.current = false;
+    setPressed(false);
+    onPressOutRef.current?.();
+  };
+
+  useEffect(() => {
+    return () => {
+      if (pressedRef.current) {
+        pressedRef.current = false;
+        onPressOutRef.current?.();
+      }
+    };
+  }, []);
+
   return (
     <button
       type="button"
-      className="rn-v rn-p"
+      className={onPressOut ? 'rn-v rn-p rn-touch' : 'rn-v rn-p'}
       role={role}
       aria-label={label}
       aria-selected={role === 'tab' ? selected : undefined}
       aria-pressed={role !== 'tab' && selected !== undefined ? selected : undefined}
       disabled={disabled}
       style={sx(resolved)}
+      onTouchStart={() => {
+        if (!onPressOut) return;
+        lastTouchMs.current = Date.now();
+        begin();
+      }}
+      onTouchEnd={() => onPressOut && end()}
+      onTouchCancel={() => onPressOut && end()}
       onPointerDown={(e) => {
         if (disabled) return;
-        if (onPressOut) e.currentTarget.setPointerCapture(e.pointerId);
-        setPressed(true);
-        onPressIn?.();
+        if (onPressOut && (e.pointerType === 'touch' || Date.now() - lastTouchMs.current < 600)) return;
+        if (onPressOut) {
+          try {
+            e.currentTarget.setPointerCapture(e.pointerId);
+          } catch {
+            /* iOS / Bluefy WKWebView có thể từ chối setPointerCapture */
+          }
+        }
+        begin();
       }}
       onPointerUp={end}
       onPointerCancel={end}
-      onLostPointerCapture={end}
-      onPointerLeave={() => !onPressOut && setPressed(false)}
+      onPointerLeave={() => !onPressOut && end()}
       onClick={() => !disabled && onPress?.()}
       onContextMenu={(e) => e.preventDefault()}
     >

@@ -29,5 +29,5 @@ Cài ứng dụng thẳng ra màn hình chính dưới dạng ứng dụng độ
 ### 3. Quy trình vận hành Offline và Kết nối xe khi thi đấu
 
 * **Chế độ Offline:** Chỉ cần truy cập đường dẫn thành công **1 lần duy nhất** khi có mạng để điện thoại lưu bộ nhớ đệm. Khi thi đấu ở nơi không có Wi-Fi/4G, thí sinh chỉ cần bật **Bluetooth** và mở lại app từ màn hình chính (Android) hoặc từ Bookmark trong Bluefy (iOS). *(Lưu ý: Không xóa cache/dữ liệu duyệt web sau khi tải).*
-* **Ghép nối với xe:** Bật nguồn xe robot -> Bấm biểu tượng **Bluetooth** trên góc ứng dụng -> Cấp quyền Bluetooth -> Chọn tên thiết bị ESP32 của đội mình để điều khiển.
+* **Ghép nối với xe:** Bật nguồn xe robot -> Bấm biểu tượng **Bluetooth** trên góc ứng dụng -> Cấp quyền Bluetooth -> Chọn tên xe của đội mình (`RC-Car-XXXX` cho ESP32 / MKE-M15 đã đổi tên, hoặc `JDY-33-BLE`) để điều khiển. *(Nếu dùng chế độ Bluetooth Classic với HC-05 / MKE-M15 SPP, vào **Cài đặt → Kiểu kết nối → Bluetooth Classic** và ghép đôi trong Cài đặt Bluetooth của máy trước.)*
 * **Cập nhật phiên bản mới:** Khi có bản cập nhật, thí sinh mở lại ứng dụng lúc có mạng, sau đó tắt hẳn app và mở lại 1 lần nữa để áp dụng phiên bản mới nhất.
