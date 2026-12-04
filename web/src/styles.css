@@ -72,12 +72,14 @@ body {
   appearance: none;
   -webkit-appearance: none;
   outline-offset: 2px;
+  touch-action: manipulation;
 }
 .rn-p:disabled { cursor: default; }
 .rn-p:focus:not(:focus-visible) { outline: none; }
 
-/* Vùng giữ/kéo: không cuộn, không phóng to khi chạm */
+/* Vùng giữ/kéo: không cuộn, không phóng to khi chạm; phần tử con không nuốt sự kiện chạm trên iOS/Bluefy */
 .rn-touch { touch-action: none; cursor: pointer; }
+.rn-touch > * { pointer-events: none; }
 
 /* Ô nhập */
 .rn-input {

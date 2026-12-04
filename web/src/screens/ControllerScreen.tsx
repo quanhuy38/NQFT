@@ -45,7 +45,11 @@ function Joystick({ wheelType, onChange }: { wheelType: string; onChange: (v: Ve
   const down = (e: ReactPointerEvent<HTMLDivElement>) => {
     if (active.current) return;
     const r = e.currentTarget.getBoundingClientRect();
-    e.currentTarget.setPointerCapture(e.pointerId);
+    try {
+      e.currentTarget.setPointerCapture(e.pointerId);
+    } catch {
+      /* iOS / Bluefy WKWebView có thể từ chối setPointerCapture */
+    }
     active.current = { id: e.pointerId, scale: r.width / 190, left: r.left, top: r.top };
     move(e.clientX, e.clientY);
   };
@@ -119,7 +123,11 @@ function DPad({ onDown, onUp }: { onDown: (bit: number) => void; onUp: (bit: num
   );
 }
 
-/** Nút giữ-để-kích-hoạt; nhiều nút có thể giữ cùng lúc với joystick. */
+/**
+ * Nút giữ-để-kích-hoạt; nhiều nút có thể giữ cùng lúc với joystick.
+ * Dùng Touch Events gốc cho màn hình cảm ứng (khắc phục lỗi setPointerCapture trên <button> ở iOS / Bluefy)
+ * và Pointer Events cho chuột/bút, kèm lắng nghe trên window để luôn nhả nút đúng kể cả khi trượt ngón ra ngoài.
+ */
 function HoldButton({
   label,
   style,
@@ -136,32 +144,108 @@ function HoldButton({
   onUp: () => void;
 }) {
   const [pressed, setPressed] = useState(false);
-  const end = () => {
-    if (!pressed) return;
+  const active = useRef<{ kind: 'touch' | 'pointer' | 'key'; id: number } | null>(null);
+  const lastTouchMs = useRef(0);
+  const onDownRef = useRef(onDown);
+  const onUpRef = useRef(onUp);
+  onDownRef.current = onDown;
+  onUpRef.current = onUp;
+
+  const release = useCallback(() => {
+    if (!active.current) return;
+    active.current = null;
     setPressed(false);
-    onUp();
+    onUpRef.current();
+  }, []);
+
+  useEffect(() => {
+    const onWinTouchEnd = (e: TouchEvent) => {
+      const a = active.current;
+      if (!a || a.kind !== 'touch') return;
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        if (e.changedTouches[i].identifier === a.id) {
+          release();
+          return;
+        }
+      }
+    };
+    const onWinPointerEnd = (e: PointerEvent) => {
+      const a = active.current;
+      if (!a || a.kind !== 'pointer' || e.pointerId !== a.id) return;
+      release();
+    };
+    window.addEventListener('touchend', onWinTouchEnd, true);
+    window.addEventListener('touchcancel', onWinTouchEnd, true);
+    window.addEventListener('pointerup', onWinPointerEnd, true);
+    window.addEventListener('pointercancel', onWinPointerEnd, true);
+    return () => {
+      window.removeEventListener('touchend', onWinTouchEnd, true);
+      window.removeEventListener('touchcancel', onWinTouchEnd, true);
+      window.removeEventListener('pointerup', onWinPointerEnd, true);
+      window.removeEventListener('pointercancel', onWinPointerEnd, true);
+      if (active.current) {
+        active.current = null;
+        onUpRef.current();
+      }
+    };
+  }, [release]);
+
+  const start = (kind: 'touch' | 'pointer' | 'key', id: number) => {
+    if (active.current) return;
+    active.current = { kind, id };
+    setPressed(true);
+    onDownRef.current();
   };
+
   return (
     <button
       type="button"
       aria-label={label}
       className="rn-v rn-p rn-touch"
       style={sx(style, pressed && pressedStyle)}
-      onPointerDown={(e) => {
-        e.currentTarget.setPointerCapture(e.pointerId);
-        setPressed(true);
-        onDown();
+      onTouchStart={(e) => {
+        lastTouchMs.current = Date.now();
+        const t = e.changedTouches[0];
+        if (t) start('touch', t.identifier);
       }}
-      onPointerUp={end}
-      onPointerCancel={end}
-      onLostPointerCapture={end}
-      onKeyDown={(e) => {
-        if ((e.key === 'Enter' || e.key === ' ') && !pressed) {
-          setPressed(true);
-          onDown();
+      onTouchEnd={(e) => {
+        const a = active.current;
+        if (!a || a.kind !== 'touch') return;
+        for (let i = 0; i < e.changedTouches.length; i++) {
+          if (e.changedTouches[i].identifier === a.id) {
+            release();
+            return;
+          }
         }
       }}
-      onKeyUp={end}
+      onTouchCancel={() => {
+        if (active.current?.kind === 'touch') release();
+      }}
+      onPointerDown={(e) => {
+        // Cảm ứng đã xử lý bằng onTouchStart; bỏ qua cả sự kiện chuột giả iOS bắn sau chạm.
+        if (e.pointerType === 'touch' || Date.now() - lastTouchMs.current < 600) return;
+        start('pointer', e.pointerId);
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          /* không bắt buộc vì đã có listener trên window */
+        }
+      }}
+      onPointerUp={(e) => {
+        if (active.current?.kind === 'pointer' && active.current.id === e.pointerId) release();
+      }}
+      onPointerCancel={(e) => {
+        if (active.current?.kind === 'pointer' && active.current.id === e.pointerId) release();
+      }}
+      onKeyDown={(e) => {
+        if ((e.key === 'Enter' || e.key === ' ') && !active.current) {
+          e.preventDefault();
+          start('key', 0);
+        }
+      }}
+      onKeyUp={() => {
+        if (active.current?.kind === 'key') release();
+      }}
       onContextMenu={(e) => e.preventDefault()}
     >
       {children}
