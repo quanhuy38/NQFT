@@ -312,7 +312,7 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
 
       case 'connection':
         subPageTitle = 'Kiểu kết nối';
-        subPageDesc = 'BLE cho ESP32, hoặc Bluetooth Classic cho module HC-05 / JDY-33.';
+        subPageDesc = 'BLE (ESP32 & MKE-M15 / JDY-33) hoặc Bluetooth Classic (HC-05, HC-06, MKE-M15).';
         subPageContent = (
           <ConnectionSubPage
             linkKind={draftLink}
@@ -398,7 +398,7 @@ export function SettingsScreen({ onClose }: { onClose: () => void }) {
           <SectionLabel label="00 · Kết nối" />
           <SettingsRow
             title="Kiểu kết nối"
-            subtitle={bt.linkKind === 'classic' ? 'Bluetooth Classic (HC-05, JDY-33)' : 'BLE (ESP32)'}
+            subtitle={bt.linkKind === 'classic' ? 'Bluetooth Classic (HC-05, MKE-M15)' : 'BLE (ESP32, MKE-M15)'}
             icon={Bluetooth}
             onPress={() => navigateTo('connection')}
           />

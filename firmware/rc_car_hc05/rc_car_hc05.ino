@@ -1,10 +1,14 @@
-// rc_car_hc05 — xe RC Arduino Uno / Nano + module Bluetooth Classic (HC-05, HC-06, JDY-33)
-// điều khiển bằng web gamepad NQFT (giao thức v8, đóng khung serial — xem docs/protocol.md).
+// rc_car_hc05 — xe RC Arduino Uno / Nano + module Bluetooth UART:
+//   - MKE-M15 (JDY-33): hỗ trợ CẢ BLE (JDY-33-BLE, không cần pair, chạy được iPhone)
+//     lẫn Bluetooth Classic (JDY-33-SPP, cần pair PIN 1234).
+//   - HC-05 / HC-06: Bluetooth Classic (cần pair PIN 1234 hoặc 0000).
+// Điều khiển bằng web gamepad NQFT (giao thức v8, đóng khung serial — xem docs/protocol.md).
 // Không cần thư viện ngoài: chỉ SoftwareSerial + EEPROM có sẵn.
 //
-// Trên web: Cài đặt -> Kiểu kết nối -> Bluetooth Classic. Ghép đôi (pair) module trong cài đặt
-// Bluetooth của điện thoại / máy tính trước (mã PIN thường 1234 hoặc 0000), rồi bấm BLUETOOTH -> Scan.
-// Chạy trên Chrome máy tính và Chrome Android bản mới. iPhone không hỗ trợ Bluetooth Classic trên web.
+// Trên web:
+//   - Cách 1 (khuyến nghị cho MKE-M15): Cài đặt -> Kiểu kết nối -> BLE -> bấm BLUETOOTH -> chọn JDY-33-BLE.
+//   - Cách 2 (Classic SPP cho HC-05 / MKE-M15): Cài đặt -> Kiểu kết nối -> Bluetooth Classic,
+//     ghép đôi (pair) module trong cài đặt Bluetooth của máy trước (PIN 1234 / 0000), rồi bấm BLUETOOTH -> Scan.
 //
 // Có đủ: lái (STD / MECANUM), mức tốc độ Chậm/Vừa/Nhanh, failsafe 500 ms, 8 nút, telemetry,
 // "Lưu vào xe" (bù công suất, PWM tối thiểu, đảo chiều, ma trận hướng — lưu EEPROM), "KIỂM TRA" từng bánh,
@@ -17,8 +21,9 @@
 // Module Bluetooth:
 //   VCC -> 5V      GND -> GND
 //   TX  -> D2      (Uno nhận)
-//   RX  <- D4      QUA CẦU PHÂN ÁP: D4 -- 1kΩ --+-- RX module ; +-- 2kΩ -- GND
-//                  (Uno xuất 5 V, chân RX của HC-05 / JDY-33 chỉ chịu 3.3 V)
+//   RX  <- D4      - Với MKE-M15 (JDY-33 MakerEdu): có sẵn mạch chuyển mức 3.3V/5V -> cắm thẳng D4.
+//                  - Với HC-05 / HC-06 / JDY-33 trần: QUA CẦU PHÂN ÁP D4 -- 1kΩ --+-- RX ; +-- 2kΩ -- GND
+//                    (Uno xuất 5 V, chân RX của module trần chỉ chịu 3.3 V).
 // 2 module L298N:
 //   Bánh   IN1  IN2  PWM(EN)
 //   FL     7    8    5
@@ -32,10 +37,10 @@
 #include "WUD_SerialLink.h"
 
 // ---------------- Cấu hình (sửa theo xe) ----------------
-const char CAR_NAME[] = "RC-Car-UNO1";  // tên hiện trên web
+const char CAR_NAME[] = "RC-Car-UNO1";  // tên hiện trên web (tối đa 14 ký tự để gọn trong 1 gói BLE)
 const uint8_t BT_RX = 2;                // nối TX của module
-const uint8_t BT_TX = 4;                // nối RX của module (qua cầu phân áp)
-const long BT_BAUD = 9600;              // HC-05 / JDY-33 mặc định 9600
+const uint8_t BT_TX = 4;                // nối RX của module (MKE-M15 nối thẳng; HC-05 trần qua cầu phân áp)
+const long BT_BAUD = 9600;              // MKE-M15 / JDY-33 / HC-05 mặc định 9600 (có thể đổi lên 19200/38400 bằng AT)
 
 // Loại xe: false = STD (Ox là rẽ), true = MECANUM / OMNI (Ox là đi ngang).
 const bool MECANUM = false;
@@ -61,7 +66,8 @@ const uint8_t TEST_STOP = 0xFF;
 const unsigned long FAILSAFE_MS = 500;     // không có CONTROL quá 500 ms -> dừng
 const unsigned long LINK_TIMEOUT_MS = 1500; // không nhận frame nào -> coi như mất kết nối
 const unsigned long TELEMETRY_MS = 500;
-const unsigned long PWM_REPORT_MIN_MS = 50;  // PWM đổi -> gửi sớm, tối đa 20 lần/giây
+// SoftwareSerial là bán song công (gửi telemetry sẽ tạm chặn nhận CONTROL), nên giới hạn ~6-7 lần/giây.
+const unsigned long PWM_REPORT_MIN_MS = 150;
 const unsigned long TEST_TIMEOUT_MS = 300;
 const int EEPROM_ADDR = 0;
 const uint8_t EEPROM_MAGIC = 0x5A;

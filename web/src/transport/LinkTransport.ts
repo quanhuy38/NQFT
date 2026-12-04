@@ -1,16 +1,13 @@
 import type { CarConfig, Telemetry } from '../protocol/packet';
 import type { Transport, TransportStatus } from './Transport';
 
-/** ble = Bluetooth Low Energy (ESP32); classic = Bluetooth Classic SPP (HC-05, JDY-33...). */
+/** ble = Bluetooth Low Energy (ESP32, MKE-M15 / JDY-33); classic = Bluetooth Classic SPP (HC-05, MKE-M15 / JDY-33...). */
 export type LinkKind = 'ble' | 'classic';
 
 export const LINK_KIND_STORAGE_KEY = '@nqft/link-kind';
 
-/**
- * Bluetooth Classic (HC-05 / JDY-33) đang phát triển: chưa cho chọn, app luôn dùng BLE.
- * Mã nguồn SerialTransport vẫn giữ; đổi thành true để bật lại.
- */
-export const CLASSIC_AVAILABLE = false;
+/** Bật lựa chọn Bluetooth Classic (SPP qua Web Serial) cho HC-05, HC-06, MKE-M15 / JDY-33. */
+export const CLASSIC_AVAILABLE = true;
 
 export function isLinkAvailable(kind: LinkKind): boolean {
   return kind === 'ble' || CLASSIC_AVAILABLE;

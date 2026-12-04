@@ -72,8 +72,12 @@ export function BluetoothPicker({
         {error ? <Text style={s.error} aria-live="polite">{error}</Text> : null}
         {classic && !connectedDevice ? (
           <Text style={s.hint}>
-            HC-05 / JDY-33: ghép đôi (pair) module trong cài đặt Bluetooth của máy trước (mã PIN thường là 1234 hoặc 0000), rồi bấm
-            Scan và chọn module trong danh sách của trình duyệt. Đổi lại BLE trong Cài đặt → Kiểu kết nối.
+            HC-05 / MKE-M15 (JDY-33-SPP): ghép đôi (pair) module trong cài đặt Bluetooth của máy trước (mã PIN thường là 1234 hoặc 0000),
+            rồi bấm Scan và chọn module trong danh sách của trình duyệt. Với MKE-M15 có thể chuyển sang BLE để kết nối trực tiếp không cần pair.
+          </Text>
+        ) : !classic && !connectedDevice ? (
+          <Text style={s.hint}>
+            Hỗ trợ ESP32 (RC-Car-XXXX) và mạch MKE-M15 / JDY-33 (JDY-33-BLE) — không cần ghép đôi trước trong cài đặt máy.
           </Text>
         ) : null}
 
