@@ -129,7 +129,7 @@ describe('LinkTransport', () => {
     expect(localStorage.setItem).toHaveBeenCalledWith('@nqft/link-kind', 'classic');
   });
 
-  it('Classic đang phát triển: máy đã lưu "classic" từ trước vẫn mở bằng BLE', () => {
+  it('loadLinkKind đọc đúng chế độ classic đã lưu khi CLASSIC_AVAILABLE = true', () => {
     vi.stubGlobal('localStorage', { getItem: () => 'classic', setItem: vi.fn() });
     expect(loadLinkKind()).toBe(CLASSIC_AVAILABLE ? 'classic' : 'ble');
   });

@@ -1,4 +1,6 @@
 import {
+  BLE_UART_NAME_PREFIXES,
+  BLE_UART_SERVICE_UUID,
   CONFIG_CHAR_UUID,
   CONTROL_CHAR_UUID,
   DEVICE_NAME_PREFIX,
@@ -7,6 +9,7 @@ import {
   TEST_CHAR_UUID,
 } from '../protocol/constants';
 import { decodeConfig, decodeTelemetry, encodeConfig, encodeTest, type CarConfig, type Telemetry } from '../protocol/packet';
+import { BleUartLink } from './BleUartLink';
 import type { ConnectionState, Transport, TransportErrorCode, TransportStatus } from './Transport';
 
 const MAX_RECONNECT_ATTEMPTS = 5;
@@ -27,6 +30,7 @@ export class BleTransport implements Transport {
   private telemetry: BluetoothRemoteGATTCharacteristic | null = null;
   private config: BluetoothRemoteGATTCharacteristic | null = null;
   private test: BluetoothRemoteGATTCharacteristic | null = null;
+  private uart: BleUartLink | null = null;
   private testWriting = false;
 
   private status: TransportStatus = { state: 'disconnected', deviceName: null, error: null, errorCode: null };
@@ -61,9 +65,14 @@ export class BleTransport implements Transport {
     let device: BluetoothDevice;
     try {
       device = await navigator.bluetooth.requestDevice({
-        filters: [{ services: [SERVICE_UUID] }, { namePrefix: DEVICE_NAME_PREFIX }],
+        filters: [
+          { services: [SERVICE_UUID] },
+          { services: [BLE_UART_SERVICE_UUID] },
+          { namePrefix: DEVICE_NAME_PREFIX },
+          ...BLE_UART_NAME_PREFIXES.map((namePrefix) => ({ namePrefix })),
+        ],
         // generic_access: để đọc tên thật (0x2A00) sau khi kết nối, xem readDeviceName().
-        optionalServices: [SERVICE_UUID, 'generic_access'],
+        optionalServices: [SERVICE_UUID, BLE_UART_SERVICE_UUID, 'generic_access'],
       });
     } catch (e) {
       const failure = classifyRequestError(e);
@@ -107,8 +116,10 @@ export class BleTransport implements Transport {
   }
 
   send(packet: Uint8Array<ArrayBuffer>): boolean {
+    if (this.status.state !== 'connected') return false;
+    if (this.uart) return this.uart.send(packet);
     const chr = this.control;
-    if (!chr || this.writing || this.status.state !== 'connected') return false;
+    if (!chr || this.writing) return false;
     this.writing = true;
     // Bluefy / trình duyệt cũ có thể thiếu writeValueWithoutResponse.
     const write = chr.writeValueWithoutResponse
@@ -123,14 +134,15 @@ export class BleTransport implements Transport {
   }
 
   hasConfig(): boolean {
-    return this.config !== null;
+    return this.uart ? this.uart.hasConfig() : this.config !== null;
   }
 
   hasTest(): boolean {
-    return this.test !== null;
+    return this.uart ? this.uart.hasTest() : this.test !== null;
   }
 
   async readConfig(): Promise<CarConfig | null> {
+    if (this.uart) return this.uart.readConfig();
     if (!this.config) return null;
     try {
       return decodeConfig(await this.config.readValue());
@@ -141,13 +153,17 @@ export class BleTransport implements Transport {
   }
 
   async writeConfig(config: CarConfig): Promise<void> {
-    if (!this.config || this.status.state !== 'connected') throw new Error('Chưa kết nối xe');
+    if (this.status.state !== 'connected') throw new Error('Chưa kết nối xe');
+    if (this.uart) return this.uart.writeConfig(config);
+    if (!this.config) throw new Error('Chưa kết nối xe');
     await this.config.writeValueWithResponse(encodeConfig(config));
   }
 
   sendTest(wheel: number | null, speed: number): boolean {
+    if (this.status.state !== 'connected') return false;
+    if (this.uart) return this.uart.sendTest(wheel, speed);
     const chr = this.test;
-    if (!chr || this.testWriting || this.status.state !== 'connected') return false;
+    if (!chr || this.testWriting) return false;
     this.testWriting = true;
     const packet = encodeTest(wheel, speed);
     const write = chr.writeValueWithoutResponse ? chr.writeValueWithoutResponse(packet) : chr.writeValue(packet);
@@ -181,25 +197,51 @@ export class BleTransport implements Transport {
     this.setStatus({ state, error: null, errorCode: null });
 
     const server = await gatt.connect();
-    const service = await server.getPrimaryService(SERVICE_UUID);
-    const control = await service.getCharacteristic(CONTROL_CHAR_UUID);
-    const telemetry = await service.getCharacteristic(TELEMETRY_CHAR_UUID);
+    // Ưu tiên service GATT riêng của ESP32; không có thì dùng BLE UART (0xFFE0 — MKE-M15 / JDY-33).
+    const nativeService = await server.getPrimaryService(SERVICE_UUID).catch(() => null);
+    if (nativeService) {
+      const control = await nativeService.getCharacteristic(CONTROL_CHAR_UUID);
+      const telemetry = await nativeService.getCharacteristic(TELEMETRY_CHAR_UUID);
 
-    // CONFIG / TEST: firmware cũ (WUD_Tournaments 0.1.x) không có.
-    const config = await service.getCharacteristic(CONFIG_CHAR_UUID).catch(() => null);
-    const test = await service.getCharacteristic(TEST_CHAR_UUID).catch(() => null);
+      // CONFIG / TEST: firmware cũ (WUD_Tournaments 0.1.x) không có.
+      const config = await nativeService.getCharacteristic(CONFIG_CHAR_UUID).catch(() => null);
+      const test = await nativeService.getCharacteristic(TEST_CHAR_UUID).catch(() => null);
 
-    telemetry.addEventListener('characteristicvaluechanged', this.handleTelemetry);
-    await telemetry.startNotifications();
+      telemetry.addEventListener('characteristicvaluechanged', this.handleTelemetry);
+      await telemetry.startNotifications();
 
-    this.control = control;
-    this.telemetry = telemetry;
-    this.config = config;
-    this.test = test;
-    this.writing = false;
-    this.testWriting = false;
-    this.setStatus({ state: 'connected', error: null, errorCode: null });
-    void this.readDeviceName(server);
+      if (this.userDisconnect) {
+        telemetry.removeEventListener('characteristicvaluechanged', this.handleTelemetry);
+        return;
+      }
+      this.control = control;
+      this.telemetry = telemetry;
+      this.config = config;
+      this.test = test;
+      this.writing = false;
+      this.testWriting = false;
+      this.setStatus({ state: 'connected', error: null, errorCode: null });
+      void this.readDeviceName(server);
+      return;
+    }
+
+    const uartService = await server.getPrimaryService(BLE_UART_SERVICE_UUID).catch(() => null);
+    if (!uartService) {
+      throw new Error('Thiết bị không có dịch vụ RC Car (ESP32) hoặc BLE UART (MKE-M15 / JDY-33)');
+    }
+    const uart = await BleUartLink.open(uartService, (t) => this.telemetryListeners.forEach((cb) => cb(t)));
+    if (this.userDisconnect) {
+      uart.dispose();
+      return;
+    }
+    this.uart = uart;
+    this.setStatus({
+      state: 'connected',
+      deviceName: uart.deviceName ?? this.status.deviceName,
+      error: null,
+      errorCode: null,
+    });
+    if (!uart.deviceName) void this.readDeviceName(server);
   }
 
   /**
@@ -261,6 +303,8 @@ export class BleTransport implements Transport {
   }
 
   private resetGatt(): void {
+    this.uart?.dispose();
+    this.uart = null;
     this.telemetry?.removeEventListener('characteristicvaluechanged', this.handleTelemetry);
     this.telemetry = null;
     this.control = null;

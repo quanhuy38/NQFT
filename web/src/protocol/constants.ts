@@ -11,6 +11,16 @@ export const TEST_CHAR_UUID = '6e3a0005-8f5c-4b7a-9d2e-3c1f0a7b5e10';
 
 export const DEVICE_NAME_PREFIX = 'RC-Car-';
 
+/** BLE UART (MKE-M15 / JDY-33 / HM-10): truyền khung serialFrame trong suốt qua BLE GATT. */
+export const BLE_UART_SERVICE_UUID = '0000ffe0-0000-1000-8000-00805f9b34fb';
+export const BLE_UART_CHAR_UUID = '0000ffe1-0000-1000-8000-00805f9b34fb';
+/** Dự phòng nếu firmware JDY-33 tách riêng characteristic ghi sang FFE2. */
+export const BLE_UART_WRITE_CHAR_UUID = '0000ffe2-0000-1000-8000-00805f9b34fb';
+/** Prefix tên BLE mặc định của module MKE-M15 / JDY-33 khi chưa đổi tên bằng lệnh AT. */
+export const BLE_UART_NAME_PREFIXES = ['JDY-', 'MKE-'] as const;
+/** Kích thước tối đa mỗi lần ghi BLE (MTU mặc định 23 - 3 header = 20 byte). */
+export const BLE_UART_CHUNK_LEN = 20;
+
 /** Gói CONTROL ngắn nhất xe chấp nhận (firmware cũ chỉ đọc 4 byte đầu). */
 export const CONTROL_PACKET_LEN = 4;
 /** v6: thêm byte 4 = PWM của mức tốc độ (Chậm 140 / Vừa 200 / Nhanh 255). */

@@ -5,8 +5,8 @@ import { isWebSerialSupported } from '../../../transport/SerialTransport';
 import { Pressable, Text, View, type Style } from '../../../ui/rn';
 
 const OPTIONS: { kind: LinkKind; name: string; detail: string }[] = [
-  { kind: 'ble', name: 'BLE', detail: 'ESP32 (thư viện WUD_Tournaments)' },
-  { kind: 'classic', name: 'Bluetooth Classic', detail: 'HC-05, HC-06, JDY-33 (SPP)' },
+  { kind: 'ble', name: 'BLE', detail: 'ESP32 & MKE-M15 / JDY-33 (không cần pair, hỗ trợ iPhone)' },
+  { kind: 'classic', name: 'Bluetooth Classic', detail: 'HC-05, HC-06, MKE-M15 / JDY-33 (SPP)' },
 ];
 
 interface ConnectionSubPageProps {
@@ -52,17 +52,24 @@ export function ConnectionSubPage({ linkKind, connected, onChange }: ConnectionS
         </View>
       </View>
 
-      {linkKind === 'classic' ? (
+      {linkKind === 'ble' ? (
         <View style={s.sectionCard}>
-          <Text style={s.sectionTitle}>Cách kết nối HC-05 / JDY-33</Text>
-          <Text style={s.step}>1. Bật nguồn xe. Vào cài đặt Bluetooth của điện thoại / máy tính, ghép đôi (pair) module. Mã PIN thường là 1234 hoặc 0000.</Text>
+          <Text style={s.sectionTitle}>Cách kết nối BLE (ESP32 / MKE-M15)</Text>
+          <Text style={s.step}>1. Bật nguồn xe, không cần ghép đôi (pair) trong cài đặt Bluetooth của máy.</Text>
+          <Text style={s.step}>2. Bấm BLUETOOTH → Scan và chọn tên xe (RC-Car-XXXX với ESP32, hoặc JDY-33-BLE / tên đã đổi với mạch MKE-M15).</Text>
+          <Text style={s.step}>3. Arduino dùng mạch MKE-M15 nạp sketch firmware/rc_car_hc05 (giắc 4P XH2.54 nối thẳng 5V, GND, TX → D2, RX → D4).</Text>
+        </View>
+      ) : (
+        <View style={s.sectionCard}>
+          <Text style={s.sectionTitle}>Cách kết nối Classic (HC-05 / MKE-M15)</Text>
+          <Text style={s.step}>1. Bật nguồn xe. Vào cài đặt Bluetooth của điện thoại / máy tính, ghép đôi (pair) module (vd HC-05, JDY-33-SPP). Mã PIN thường là 1234 hoặc 0000.</Text>
           <Text style={s.step}>2. Quay lại app, bấm BLUETOOTH → Scan, chọn module trong danh sách của trình duyệt.</Text>
-          <Text style={s.step}>3. Code trên xe phải dùng giao thức của app: sketch firmware/rc_car_hc05 (Arduino Uno/Nano) hoặc Car.beginSerial() của thư viện WUD_Tournaments (ESP32).</Text>
+          <Text style={s.step}>3. Code trên xe dùng giao thức của app: sketch firmware/rc_car_hc05 (Arduino Uno/Nano) hoặc Car.beginSerial() của thư viện WUD_Tournaments (ESP32).</Text>
           <Text style={s.note}>
-            Chạy trên Chrome máy tính và Chrome Android bản mới. iPhone, Firefox và Safari không hỗ trợ Bluetooth Classic trên web.
+            Chạy trên Chrome máy tính và Chrome Android bản mới. iPhone, Firefox và Safari không hỗ trợ Bluetooth Classic trên web — với MKE-M15 hãy dùng mục BLE ở trên.
           </Text>
         </View>
-      ) : null}
+      )}
     </View>
   );
 }
