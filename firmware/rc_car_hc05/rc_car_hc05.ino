@@ -3,7 +3,7 @@
 //     lẫn Bluetooth Classic (JDY-33-SPP, cần pair PIN 1234).
 //   - HC-05 / HC-06: Bluetooth Classic (cần pair PIN 1234 hoặc 0000).
 // Điều khiển bằng web gamepad NQFT (giao thức v8, đóng khung serial — xem docs/protocol.md).
-// Không cần thư viện ngoài: chỉ SoftwareSerial + EEPROM có sẵn.
+// Không cần thư viện ngoài: dùng thẳng Serial phần cứng (D0/D1) + EEPROM có sẵn.
 //
 // Trên web:
 //   - Cách 1 (khuyến nghị cho MKE-M15): Cài đặt -> Kiểu kết nối -> BLE -> bấm BLUETOOTH -> chọn JDY-33-BLE.
@@ -17,12 +17,13 @@
 // coi mỗi nút như kéo joystick hết cỡ theo hướng đó.
 // Web ngoài chế độ TEST gửi gói 4 byte (không có mức tốc độ) -> xe chạy PWM 255.
 //
-// ---------------- Đấu dây ----------------
+// ---------------- Đấu dây (dùng thẳng D0 / D1) ----------------
+// LƯU Ý: RÚT module Bluetooth khỏi D0/D1 (hoặc gạt công tắc UART) khi nạp code (Upload), nạp xong cắm lại.
 // Module Bluetooth:
 //   VCC -> 5V      GND -> GND
-//   TX  -> D2      (Uno nhận)
-//   RX  <- D4      - Với MKE-M15 (JDY-33 MakerEdu): có sẵn mạch chuyển mức 3.3V/5V -> cắm thẳng D4.
-//                  - Với HC-05 / HC-06 / JDY-33 trần: QUA CẦU PHÂN ÁP D4 -- 1kΩ --+-- RX ; +-- 2kΩ -- GND
+//   TX  -> D0      (Uno RX)
+//   RX  <- D1      - Với MKE-M15 (JDY-33 MakerEdu): có sẵn mạch chuyển mức 3.3V/5V -> cắm thẳng D0/D1.
+//                  - Với HC-05 / HC-06 / JDY-33 trần: QUA CẦU PHÂN ÁP D1 -- 1kΩ --+-- RX ; +-- 2kΩ -- GND
 //                    (Uno xuất 5 V, chân RX của module trần chỉ chịu 3.3 V).
 // 2 module L298N:
 //   Bánh   IN1  IN2  PWM(EN)
@@ -32,15 +33,12 @@
 //   BR     A2   A3   10
 // Rút jumper ENA / ENB trên L298N để chân PWM điều khiển được tốc độ.
 
-#include <SoftwareSerial.h>
 #include <EEPROM.h>
 #include "WUD_SerialLink.h"
 
 // ---------------- Cấu hình (sửa theo xe) ----------------
-const char CAR_NAME[] = "RC-Car-UNO1";  // tên hiện trên web (tối đa 14 ký tự để gọn trong 1 gói BLE)
-const uint8_t BT_RX = 2;                // nối TX của module
-const uint8_t BT_TX = 4;                // nối RX của module (MKE-M15 nối thẳng; HC-05 trần qua cầu phân áp)
-const long BT_BAUD = 9600;              // MKE-M15 / JDY-33 / HC-05 mặc định 9600 (có thể đổi lên 19200/38400 bằng AT)
+const char CAR_CODE[] = "UNO1";  // đúng 4 ký tự -> BLE: RC-Car-UNO1, SPP: RC-Car-UNO1-SPP
+const long BT_BAUD = 9600;       // MKE-M15 / JDY-33 / HC-05 mặc định 9600 (cắm thẳng D0/D1)
 
 // Loại xe: false = STD (Ox là rẽ), true = MECANUM / OMNI (Ox là đi ngang).
 const bool MECANUM = false;
@@ -66,13 +64,13 @@ const uint8_t TEST_STOP = 0xFF;
 const unsigned long FAILSAFE_MS = 500;     // không có CONTROL quá 500 ms -> dừng
 const unsigned long LINK_TIMEOUT_MS = 1500; // không nhận frame nào -> coi như mất kết nối
 const unsigned long TELEMETRY_MS = 500;
-// SoftwareSerial là bán song công (gửi telemetry sẽ tạm chặn nhận CONTROL), nên giới hạn ~6-7 lần/giây.
-const unsigned long PWM_REPORT_MIN_MS = 150;
+// Hardware Serial (D0/D1) là song công thật -> báo PWM tối đa 20 lần/giây.
+const unsigned long PWM_REPORT_MIN_MS = 50;
 const unsigned long TEST_TIMEOUT_MS = 300;
 const int EEPROM_ADDR = 0;
 const uint8_t EEPROM_MAGIC = 0x5A;
 
-SoftwareSerial bt(BT_RX, BT_TX);
+HardwareSerial& bt = Serial;
 FrameParser parser;
 
 // Thông số nhận qua "Lưu vào xe" (giống CarConfig của thư viện ESP32).
@@ -256,7 +254,6 @@ void handleFrame(uint8_t type, const uint8_t* d, uint8_t len) {
     case FRAME_CONFIG:
       if (decodeConfig(d, len)) {
         saveConfig();
-        Serial.println(F("[CFG] Da luu cau hinh tu web"));
       }
       break;
     case FRAME_CONFIG_READ: {
@@ -272,19 +269,21 @@ void handleFrame(uint8_t type, const uint8_t* d, uint8_t len) {
       lastTestMs = millis();
       break;
     case FRAME_HELLO: {
-      uint8_t out[2 + sizeof(CAR_NAME)];
+      uint8_t out[16];  // 2 byte header + "RC-Car-" + 4 ký tự = 13 byte (gọn trong 1 gói BLE 20 byte)
       out[0] = PROTOCOL_VERSION;
       out[1] = HELLO_CAP_CONFIG | HELLO_CAP_TEST;
-      uint8_t n = strlen(CAR_NAME);
-      memcpy(out + 2, CAR_NAME, n);
-      writeFrame(bt, FRAME_HELLO, out, 2 + n);
+      char name[12];
+      int n = snprintf(name, sizeof(name), "RC-Car-%.4s", CAR_CODE);
+      memcpy(out + 2, name, (uint8_t)n);
+      writeFrame(bt, FRAME_HELLO, out, 2 + (uint8_t)n);
       break;
     }
   }
 }
 
 void setup() {
-  Serial.begin(115200);
+  pinMode(LED_BUILTIN, OUTPUT);
+  digitalWrite(LED_BUILTIN, LOW);
   for (uint8_t i = 0; i < 4; i++) {
     pinMode(WHEELS[i].in1, OUTPUT);
     pinMode(WHEELS[i].in2, OUTPUT);
@@ -293,8 +292,7 @@ void setup() {
   stopAll();
   loadConfig();
   bt.begin(BT_BAUD);
-  Serial.print(F("[BT] Cho ket noi: "));
-  Serial.println(CAR_NAME);
+  setMkeName(bt, CAR_CODE);  // 4 ký tự -> BLE: RC-Car-UNO1, SPP: RC-Car-UNO1-SPP
 }
 
 void loop() {
@@ -311,13 +309,12 @@ void loop() {
   bool linkUp = lastRxMs != 0 && now - lastRxMs < LINK_TIMEOUT_MS;
   if (linkUp != connected) {
     connected = linkUp;
-    Serial.println(connected ? F("[BT] Da ket noi") : F("[BT] Mat ket noi"));
   }
 
   // Failsafe: không có CONTROL mới -> thả mọi nút, dừng xe.
   bool fs = !connected || lastControlMs == 0 || now - lastControlMs > FAILSAFE_MS;
-  if (fs && !failsafe) Serial.println(F("[SAFE] Dung xe"));
   failsafe = fs;
+  digitalWrite(LED_BUILTIN, (!failsafe && connected) ? HIGH : LOW);
   if (failsafe) {
     joyX = joyY = 0;
     dpad = 0;
