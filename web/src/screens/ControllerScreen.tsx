@@ -36,6 +36,10 @@ function useContainerSize(ref: RefObject<HTMLDivElement | null>) {
       const height = el?.clientHeight || window.visualViewport?.height || window.innerHeight;
       setV((prev) => (prev.width === width && prev.height === height ? prev : { width, height }));
     };
+    const onResize = () => {
+      window.scrollTo(0, 0);
+      read();
+    };
     const timers: ReturnType<typeof setTimeout>[] = [];
     const onOrient = () => {
       window.scrollTo(0, 0);
@@ -44,25 +48,35 @@ function useContainerSize(ref: RefObject<HTMLDivElement | null>) {
       timers.push(setTimeout(() => { window.scrollTo(0, 0); read(); }, 350));
     };
     read();
-    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(read) : null;
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(onResize) : null;
     if (ro && ref.current) ro.observe(ref.current);
-    window.addEventListener('resize', read);
+    window.addEventListener('resize', onResize);
     window.addEventListener('orientationchange', onOrient);
-    window.visualViewport?.addEventListener('resize', read);
+    document.addEventListener('fullscreenchange', onOrient);
+    document.addEventListener('webkitfullscreenchange', onOrient);
+    window.visualViewport?.addEventListener('resize', onResize);
     return () => {
       timers.forEach(clearTimeout);
       ro?.disconnect();
-      window.removeEventListener('resize', read);
+      window.removeEventListener('resize', onResize);
       window.removeEventListener('orientationchange', onOrient);
-      window.visualViewport?.removeEventListener('resize', read);
+      document.removeEventListener('fullscreenchange', onOrient);
+      document.removeEventListener('webkitfullscreenchange', onOrient);
+      window.visualViewport?.removeEventListener('resize', onResize);
     };
   }, [ref]);
   return v;
 }
 
+function hasTouchId(list: TouchList, id: number): boolean {
+  for (let i = 0; i < list.length; i++) if (list[i].identifier === id) return true;
+  return false;
+}
+
 /** Joystick analog 360°: chạm vào đâu, núm nhảy tới đó; thả tay về giữa. Hỗ trợ đa điểm iOS/Bluefy. */
 function Joystick({ wheelType, onChange }: { wheelType: string; onChange: (v: Vec) => void }) {
   const [pos, setPos] = useState({ x: 0, y: 0 });
+  const joyRef = useRef<HTMLDivElement | null>(null);
   const active = useRef<{ kind: 'touch' | 'pointer'; id: number; scale: number; left: number; top: number } | null>(null);
   const lastTouchMs = useRef(0);
   const onChangeRef = useRef(onChange);
@@ -85,6 +99,22 @@ function Joystick({ wheelType, onChange }: { wheelType: string; onChange: (v: Ve
   }, []);
 
   useEffect(() => {
+    const el = joyRef.current;
+    // Gắn listener { passive: false } trực tiếp để gọi preventDefault() — chặn iOS/Bluefy focus, cuộn, hay nuốt cử chỉ.
+    const onElTouchStart = (e: TouchEvent) => {
+      e.preventDefault();
+      lastTouchMs.current = Date.now();
+      if (active.current?.kind === 'touch' && !hasTouchId(e.touches, active.current.id)) active.current = null;
+      if (active.current) return;
+      const t = e.changedTouches[0];
+      if (!t || !el) return;
+      const r = el.getBoundingClientRect();
+      active.current = { kind: 'touch', id: t.identifier, scale: r.width / 190, left: r.left, top: r.top };
+      move(t.clientX, t.clientY);
+    };
+    const onElTouchMove = (e: TouchEvent) => {
+      if (active.current?.kind === 'touch') e.preventDefault();
+    };
     const onWinTouchMove = (e: TouchEvent) => {
       const a = active.current;
       if (!a || a.kind !== 'touch') return;
@@ -98,12 +128,7 @@ function Joystick({ wheelType, onChange }: { wheelType: string; onChange: (v: Ve
     const onWinTouchEnd = (e: TouchEvent) => {
       const a = active.current;
       if (!a || a.kind !== 'touch') return;
-      for (let i = 0; i < e.changedTouches.length; i++) {
-        if (e.changedTouches[i].identifier === a.id) {
-          reset();
-          return;
-        }
-      }
+      if (e.touches.length === 0 || hasTouchId(e.changedTouches, a.id) || !hasTouchId(e.touches, a.id)) reset();
     };
     const onWinPointerMove = (e: PointerEvent) => {
       if (active.current?.kind === 'pointer' && active.current.id === e.pointerId) move(e.clientX, e.clientY);
@@ -111,6 +136,8 @@ function Joystick({ wheelType, onChange }: { wheelType: string; onChange: (v: Ve
     const onWinPointerEnd = (e: PointerEvent) => {
       if (active.current?.kind === 'pointer' && active.current.id === e.pointerId) reset();
     };
+    el?.addEventListener('touchstart', onElTouchStart, { passive: false });
+    el?.addEventListener('touchmove', onElTouchMove, { passive: false });
     window.addEventListener('touchmove', onWinTouchMove, true);
     window.addEventListener('touchend', onWinTouchEnd, true);
     window.addEventListener('touchcancel', onWinTouchEnd, true);
@@ -118,6 +145,8 @@ function Joystick({ wheelType, onChange }: { wheelType: string; onChange: (v: Ve
     window.addEventListener('pointerup', onWinPointerEnd, true);
     window.addEventListener('pointercancel', onWinPointerEnd, true);
     return () => {
+      el?.removeEventListener('touchstart', onElTouchStart);
+      el?.removeEventListener('touchmove', onElTouchMove);
       window.removeEventListener('touchmove', onWinTouchMove, true);
       window.removeEventListener('touchend', onWinTouchEnd, true);
       window.removeEventListener('touchcancel', onWinTouchEnd, true);
@@ -146,20 +175,12 @@ function Joystick({ wheelType, onChange }: { wheelType: string; onChange: (v: Ve
 
   return (
     <View
+      ref={joyRef}
       role="slider"
       aria-label="Cần điều khiển analog 360 độ"
       title={wheelType === 'standard' ? 'Kéo lên xuống để tiến lùi, trái phải để rẽ; kéo càng xa càng mạnh' : 'Kéo theo hướng muốn đi; kéo càng xa càng mạnh'}
       style={s.joystick}
       className="rn-touch"
-      onTouchStart={(e) => {
-        lastTouchMs.current = Date.now();
-        if (active.current) return;
-        const t = e.changedTouches[0];
-        if (!t) return;
-        const r = e.currentTarget.getBoundingClientRect();
-        active.current = { kind: 'touch', id: t.identifier, scale: r.width / 190, left: r.left, top: r.top };
-        move(t.clientX, t.clientY);
-      }}
       onPointerDown={down}
       onContextMenu={(e) => e.preventDefault()}
     >
@@ -215,8 +236,8 @@ function DPad({ onDown, onUp }: { onDown: (bit: number) => void; onUp: (bit: num
 
 /**
  * Nút giữ-để-kích-hoạt; nhiều nút có thể giữ cùng lúc với joystick.
- * Dùng Touch Events gốc cho màn hình cảm ứng (khắc phục lỗi setPointerCapture trên <button> ở iOS / Bluefy)
- * và Pointer Events cho chuột/bút, kèm lắng nghe trên window để luôn nhả nút đúng kể cả khi trượt ngón ra ngoài.
+ * Dùng <div> (không bị iOS focus/zoom như <button>) + native touchstart { passive: false } gọi preventDefault()
+ * để tránh Bluefy Fullscreen nuốt cử chỉ hoặc làm kẹt nút sau lần chạm đầu tiên.
  */
 function HoldButton({
   label,
@@ -234,12 +255,20 @@ function HoldButton({
   onUp: () => void;
 }) {
   const [pressed, setPressed] = useState(false);
+  const btnRef = useRef<HTMLDivElement | null>(null);
   const active = useRef<{ kind: 'touch' | 'pointer' | 'key'; id: number } | null>(null);
   const lastTouchMs = useRef(0);
   const onDownRef = useRef(onDown);
   const onUpRef = useRef(onUp);
   onDownRef.current = onDown;
   onUpRef.current = onUp;
+
+  const start = useCallback((kind: 'touch' | 'pointer' | 'key', id: number) => {
+    if (active.current) return;
+    active.current = { kind, id };
+    setPressed(true);
+    onDownRef.current();
+  }, []);
 
   const release = useCallback(() => {
     if (!active.current) return;
@@ -249,26 +278,41 @@ function HoldButton({
   }, []);
 
   useEffect(() => {
+    const el = btnRef.current;
+    const onElTouchStart = (e: TouchEvent) => {
+      e.preventDefault();
+      lastTouchMs.current = Date.now();
+      // Nếu lần chạm trước bị rớt touchend (id không còn trong e.touches) -> tự gỡ khóa.
+      if (active.current?.kind === 'touch' && !hasTouchId(e.touches, active.current.id)) release();
+      const t = e.changedTouches[0];
+      if (t) start('touch', t.identifier);
+    };
+    const onElTouchEnd = (e: TouchEvent) => {
+      const a = active.current;
+      if (!a || a.kind !== 'touch') return;
+      if (e.touches.length === 0 || hasTouchId(e.changedTouches, a.id) || !hasTouchId(e.touches, a.id)) release();
+    };
     const onWinTouchEnd = (e: TouchEvent) => {
       const a = active.current;
       if (!a || a.kind !== 'touch') return;
-      for (let i = 0; i < e.changedTouches.length; i++) {
-        if (e.changedTouches[i].identifier === a.id) {
-          release();
-          return;
-        }
-      }
+      if (e.touches.length === 0 || hasTouchId(e.changedTouches, a.id) || !hasTouchId(e.touches, a.id)) release();
     };
     const onWinPointerEnd = (e: PointerEvent) => {
       const a = active.current;
       if (!a || a.kind !== 'pointer' || e.pointerId !== a.id) return;
       release();
     };
+    el?.addEventListener('touchstart', onElTouchStart, { passive: false });
+    el?.addEventListener('touchend', onElTouchEnd, { passive: false });
+    el?.addEventListener('touchcancel', onElTouchEnd, { passive: false });
     window.addEventListener('touchend', onWinTouchEnd, true);
     window.addEventListener('touchcancel', onWinTouchEnd, true);
     window.addEventListener('pointerup', onWinPointerEnd, true);
     window.addEventListener('pointercancel', onWinPointerEnd, true);
     return () => {
+      el?.removeEventListener('touchstart', onElTouchStart);
+      el?.removeEventListener('touchend', onElTouchEnd);
+      el?.removeEventListener('touchcancel', onElTouchEnd);
       window.removeEventListener('touchend', onWinTouchEnd, true);
       window.removeEventListener('touchcancel', onWinTouchEnd, true);
       window.removeEventListener('pointerup', onWinPointerEnd, true);
@@ -278,41 +322,18 @@ function HoldButton({
         onUpRef.current();
       }
     };
-  }, [release]);
-
-  const start = (kind: 'touch' | 'pointer' | 'key', id: number) => {
-    if (active.current) return;
-    active.current = { kind, id };
-    setPressed(true);
-    onDownRef.current();
-  };
+  }, [start, release]);
 
   return (
-    <button
-      type="button"
+    <div
+      ref={btnRef}
+      role="button"
+      tabIndex={0}
       aria-label={label}
       className="rn-v rn-p rn-touch"
       style={sx(style, pressed && pressedStyle)}
-      onTouchStart={(e) => {
-        lastTouchMs.current = Date.now();
-        const t = e.changedTouches[0];
-        if (t) start('touch', t.identifier);
-      }}
-      onTouchEnd={(e) => {
-        const a = active.current;
-        if (!a || a.kind !== 'touch') return;
-        for (let i = 0; i < e.changedTouches.length; i++) {
-          if (e.changedTouches[i].identifier === a.id) {
-            release();
-            return;
-          }
-        }
-      }}
-      onTouchCancel={() => {
-        if (active.current?.kind === 'touch') release();
-      }}
       onPointerDown={(e) => {
-        // Cảm ứng đã xử lý bằng onTouchStart; bỏ qua cả sự kiện chuột giả iOS bắn sau chạm.
+        // Cảm ứng đã xử lý bằng native touchstart; bỏ qua sự kiện chuột giả iOS bắn sau chạm.
         if (e.pointerType === 'touch' || Date.now() - lastTouchMs.current < 600) return;
         start('pointer', e.pointerId);
         try {
@@ -339,7 +360,7 @@ function HoldButton({
       onContextMenu={(e) => e.preventDefault()}
     >
       {children}
-    </button>
+    </div>
   );
 }
 
@@ -661,7 +682,7 @@ const s: Record<string, Style> = {
   dpadLeft: { left: 0, top: 70 },
   dpadRight: { right: 0, top: 70 },
   dpadCenter: { backgroundColor: '#042337', borderRadius: 10, height: 50, left: 80, position: 'absolute', top: 80, width: 50 },
-  dpadPressed: { backgroundColor: '#10b981', borderColor: '#d1fae5', transform: 'scale(0.94)' },
+  dpadPressed: { backgroundColor: '#10b981', borderColor: '#d1fae5' },
   centerButtons: { alignItems: 'center', gap: 12, marginTop: -40, zIndex: 2 },
   rotateControls: { flexDirection: 'row', gap: 6 },
   rotateButton: { alignItems: 'center', backgroundColor: '#0b8795', borderRadius: 8, justifyContent: 'center', minHeight: 34, paddingLeft: 8, paddingRight: 8 },
@@ -694,5 +715,5 @@ const s: Record<string, Style> = {
   actionBottom: { bottom: 0, left: 75 },
   actionLeft: { left: 0, top: 75 },
   actionRight: { right: 0, top: 75 },
-  pressedButton: { backgroundColor: '#10b981', borderColor: '#d1fae5', opacity: 0.95, transform: 'scale(0.94)' },
+  pressedButton: { backgroundColor: '#10b981', borderColor: '#d1fae5', opacity: 0.95 },
 };
