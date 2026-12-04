@@ -1,5 +1,5 @@
 // Màn hình tay cầm — chuyển từ ControllerScreen của NQFT (juctxy.github.io/NQFT).
-import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode } from 'react';
+import { useCallback, useEffect, useRef, useState, type PointerEvent as ReactPointerEvent, type ReactNode, type RefObject } from 'react';
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Bluetooth, BookOpen, Circle, FlaskConical, Settings, Square, Triangle, X } from 'lucide-react';
 import { useControlMode } from '../drive/controlMode';
 import { clampJoystick, type Vec } from '../drive/driveModel';
@@ -14,35 +14,125 @@ import { SpeedPresetSelector } from './SpeedPresetSelector';
 import logo from '../assets/logo.jpg';
 
 const CANVAS_W = 840;
-const CANVAS_H = 380;
+// topBar (82 + 10) + gamepadBody (320) = 412 -> giữ đủ 416 để không bị cắt khi xoay ngang trên iPhone.
+const CANVAS_H = 416;
 const KNOB_RANGE = 60;
 const JOY_CENTER = 95;
 
-function useViewport() {
-  const read = () => ({ width: window.innerWidth, height: window.innerHeight });
-  const [v, setV] = useState(read);
+/**
+ * Đo kích thước vùng hiển thị thực tế (đã trừ safe-area tai thỏ / thanh địa chỉ Bluefy).
+ * Lắng nghe ResizeObserver + resize + visualViewport + orientationchange (đo lại sau hiệu ứng xoay iOS)
+ * và đưa scroll về (0, 0) để tránh lệch vùng chạm trên WKWebView.
+ */
+function useContainerSize(ref: RefObject<HTMLDivElement | null>) {
+  const [v, setV] = useState(() => ({
+    width: window.visualViewport?.width ?? window.innerWidth,
+    height: window.visualViewport?.height ?? window.innerHeight,
+  }));
   useEffect(() => {
-    const on = () => setV(read());
-    window.addEventListener('resize', on);
-    return () => window.removeEventListener('resize', on);
-  }, []);
+    const read = () => {
+      const el = ref.current;
+      const width = el?.clientWidth || window.visualViewport?.width || window.innerWidth;
+      const height = el?.clientHeight || window.visualViewport?.height || window.innerHeight;
+      setV((prev) => (prev.width === width && prev.height === height ? prev : { width, height }));
+    };
+    const timers: ReturnType<typeof setTimeout>[] = [];
+    const onOrient = () => {
+      window.scrollTo(0, 0);
+      read();
+      timers.push(setTimeout(() => { window.scrollTo(0, 0); read(); }, 120));
+      timers.push(setTimeout(() => { window.scrollTo(0, 0); read(); }, 350));
+    };
+    read();
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(read) : null;
+    if (ro && ref.current) ro.observe(ref.current);
+    window.addEventListener('resize', read);
+    window.addEventListener('orientationchange', onOrient);
+    window.visualViewport?.addEventListener('resize', read);
+    return () => {
+      timers.forEach(clearTimeout);
+      ro?.disconnect();
+      window.removeEventListener('resize', read);
+      window.removeEventListener('orientationchange', onOrient);
+      window.visualViewport?.removeEventListener('resize', read);
+    };
+  }, [ref]);
   return v;
 }
 
-/** Joystick analog 360°: chạm vào đâu, núm nhảy tới đó; thả tay về giữa. */
+/** Joystick analog 360°: chạm vào đâu, núm nhảy tới đó; thả tay về giữa. Hỗ trợ đa điểm iOS/Bluefy. */
 function Joystick({ wheelType, onChange }: { wheelType: string; onChange: (v: Vec) => void }) {
   const [pos, setPos] = useState({ x: 0, y: 0 });
-  const active = useRef<{ id: number; scale: number; left: number; top: number } | null>(null);
+  const active = useRef<{ kind: 'touch' | 'pointer'; id: number; scale: number; left: number; top: number } | null>(null);
+  const lastTouchMs = useRef(0);
+  const onChangeRef = useRef(onChange);
+  onChangeRef.current = onChange;
 
-  const move = (clientX: number, clientY: number) => {
+  const move = useCallback((clientX: number, clientY: number) => {
     const a = active.current;
     if (!a) return;
     const o = clampJoystick((clientX - a.left) / a.scale - JOY_CENTER, (clientY - a.top) / a.scale - JOY_CENTER, KNOB_RANGE);
     setPos(o);
     // Độ kéo thô 0..1 theo bán kính; vùng chết chỉ áp 1 lần trong mapDrive (normalizeJoystick).
-    onChange({ x: o.x / KNOB_RANGE, y: -o.y / KNOB_RANGE });
-  };
+    onChangeRef.current({ x: o.x / KNOB_RANGE, y: -o.y / KNOB_RANGE });
+  }, []);
+
+  const reset = useCallback(() => {
+    if (!active.current) return;
+    active.current = null;
+    setPos({ x: 0, y: 0 });
+    onChangeRef.current({ x: 0, y: 0 });
+  }, []);
+
+  useEffect(() => {
+    const onWinTouchMove = (e: TouchEvent) => {
+      const a = active.current;
+      if (!a || a.kind !== 'touch') return;
+      for (let i = 0; i < e.touches.length; i++) {
+        if (e.touches[i].identifier === a.id) {
+          move(e.touches[i].clientX, e.touches[i].clientY);
+          return;
+        }
+      }
+    };
+    const onWinTouchEnd = (e: TouchEvent) => {
+      const a = active.current;
+      if (!a || a.kind !== 'touch') return;
+      for (let i = 0; i < e.changedTouches.length; i++) {
+        if (e.changedTouches[i].identifier === a.id) {
+          reset();
+          return;
+        }
+      }
+    };
+    const onWinPointerMove = (e: PointerEvent) => {
+      if (active.current?.kind === 'pointer' && active.current.id === e.pointerId) move(e.clientX, e.clientY);
+    };
+    const onWinPointerEnd = (e: PointerEvent) => {
+      if (active.current?.kind === 'pointer' && active.current.id === e.pointerId) reset();
+    };
+    window.addEventListener('touchmove', onWinTouchMove, true);
+    window.addEventListener('touchend', onWinTouchEnd, true);
+    window.addEventListener('touchcancel', onWinTouchEnd, true);
+    window.addEventListener('pointermove', onWinPointerMove, true);
+    window.addEventListener('pointerup', onWinPointerEnd, true);
+    window.addEventListener('pointercancel', onWinPointerEnd, true);
+    return () => {
+      window.removeEventListener('touchmove', onWinTouchMove, true);
+      window.removeEventListener('touchend', onWinTouchEnd, true);
+      window.removeEventListener('touchcancel', onWinTouchEnd, true);
+      window.removeEventListener('pointermove', onWinPointerMove, true);
+      window.removeEventListener('pointerup', onWinPointerEnd, true);
+      window.removeEventListener('pointercancel', onWinPointerEnd, true);
+      if (active.current) {
+        active.current = null;
+        onChangeRef.current({ x: 0, y: 0 });
+      }
+    };
+  }, [move, reset]);
+
   const down = (e: ReactPointerEvent<HTMLDivElement>) => {
+    if (e.pointerType === 'touch' || Date.now() - lastTouchMs.current < 600) return;
     if (active.current) return;
     const r = e.currentTarget.getBoundingClientRect();
     try {
@@ -50,14 +140,8 @@ function Joystick({ wheelType, onChange }: { wheelType: string; onChange: (v: Ve
     } catch {
       /* iOS / Bluefy WKWebView có thể từ chối setPointerCapture */
     }
-    active.current = { id: e.pointerId, scale: r.width / 190, left: r.left, top: r.top };
+    active.current = { kind: 'pointer', id: e.pointerId, scale: r.width / 190, left: r.left, top: r.top };
     move(e.clientX, e.clientY);
-  };
-  const end = (e: ReactPointerEvent<HTMLDivElement>) => {
-    if (active.current?.id !== e.pointerId) return;
-    active.current = null;
-    setPos({ x: 0, y: 0 });
-    onChange({ x: 0, y: 0 });
   };
 
   return (
@@ -67,11 +151,17 @@ function Joystick({ wheelType, onChange }: { wheelType: string; onChange: (v: Ve
       title={wheelType === 'standard' ? 'Kéo lên xuống để tiến lùi, trái phải để rẽ; kéo càng xa càng mạnh' : 'Kéo theo hướng muốn đi; kéo càng xa càng mạnh'}
       style={s.joystick}
       className="rn-touch"
+      onTouchStart={(e) => {
+        lastTouchMs.current = Date.now();
+        if (active.current) return;
+        const t = e.changedTouches[0];
+        if (!t) return;
+        const r = e.currentTarget.getBoundingClientRect();
+        active.current = { kind: 'touch', id: t.identifier, scale: r.width / 190, left: r.left, top: r.top };
+        move(t.clientX, t.clientY);
+      }}
       onPointerDown={down}
-      onPointerMove={(e) => active.current?.id === e.pointerId && move(e.clientX, e.clientY)}
-      onPointerUp={end}
-      onPointerCancel={end}
-      onLostPointerCapture={end}
+      onContextMenu={(e) => e.preventDefault()}
     >
       <ArrowUp color="rgba(244,117,24,0.6)" size={14} style={s.arrowUp} />
       <ArrowDown color="rgba(244,117,24,0.6)" size={14} style={s.arrowDown} />
@@ -260,12 +350,21 @@ export function ControllerScreen({ onOpenInstructions, onOpenSettings }: { onOpe
   // Ngoài chế độ TEST: không có mức tốc độ, gói CONTROL không mang byte speedPwm.
   const drive = useDriveInput(bt.controlLoop, profile, driveSettings.activeLevel, bt.connectionKey, bt.carSpeed, testMode);
   const noPwmPin = Boolean(bt.connectedDevice) && bt.carSpeed.noPwmPin;
+  const rootRef = useRef<HTMLDivElement | null>(null);
   const [pickerVisible, setPickerVisible] = useState(false);
-  const viewport = useViewport();
+  const viewport = useContainerSize(rootRef);
   const scale = 0.96 * Math.min(viewport.width / CANVAS_W, viewport.height / CANVAS_H);
+  const orientation = viewport.width >= viewport.height ? 'landscape' : 'portrait';
   const [controlMode] = useControlMode();
   // PWM thật do vi điều khiển trên xe báo lên (Car.reportPwm); null = xe chưa báo.
   const wheelPwm = bt.carPwm;
+
+  // Xoay dọc <-> ngang: dừng input đang giữ (nếu có) để tránh kẹt lệnh.
+  const stopDriveRef = useRef(drive.stop);
+  stopDriveRef.current = drive.stop;
+  useEffect(() => {
+    stopDriveRef.current();
+  }, [orientation]);
 
   const onJoystickChange = (value: Vec) => drive.setJoystick(value);
   const onRotateChange = (value: number) => drive.setRotate(value);
@@ -282,8 +381,22 @@ export function ControllerScreen({ onOpenInstructions, onOpenSettings }: { onOpe
   const action = (code: number) => ({ onDown: () => drive.pressButton(code), onUp: () => drive.releaseButton(code) });
 
   return (
-    <View style={s.root}>
-      <View style={[s.canvas, { transform: `scale(${scale})` }]}>
+    <View ref={rootRef} style={s.root}>
+      {/* Khung bao đúng kích thước sau scale + đổi key khi xoay dọc/ngang để ép iOS/Bluefy tính lại hit-box */}
+      <View style={{ width: CANVAS_W * scale, height: CANVAS_H * scale, position: 'relative' }}>
+        <View
+          key={orientation}
+          style={[
+            s.canvas,
+            {
+              position: 'absolute',
+              left: 0,
+              top: 0,
+              transformOrigin: 'top left',
+              transform: `scale(${scale})`,
+            },
+          ]}
+        >
         <View style={s.topBar}>
           <View style={s.brand}>
             <img src={logo} alt="" style={s.logo} />
@@ -390,6 +503,7 @@ export function ControllerScreen({ onOpenInstructions, onOpenSettings }: { onOpe
               </HoldButton>
             </View>
           </View>
+        </View>
         </View>
       </View>
 
